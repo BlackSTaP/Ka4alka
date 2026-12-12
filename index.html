@@ -1,0 +1,1990 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L2 Кач-Трекер — Учёт пати и таймеры</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <!-- Firebase SDK (Realtime Database) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap');
+
+    :root {
+      --bg-base: #0e1015;
+      --bg-surface: #151821;
+      --bg-elevated: #1c202b;
+      --border-subtle: #262b38;
+      --border-hover: #353c4f;
+      --text-primary: #e6e8ee;
+      --text-secondary: #9299aa;
+      --text-muted: #5f6678;
+      --accent-gold: #d4a359;
+      --accent-gold-dim: rgba(212, 163, 89, 0.14);
+      --accent-sage: #4ea87b;
+      --accent-sage-dim: rgba(78, 168, 123, 0.14);
+      --accent-amber: #cc8e45;
+      --accent-amber-dim: rgba(204, 142, 69, 0.14);
+      --accent-coral: #c96464;
+      --accent-coral-dim: rgba(201, 100, 100, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      margin: 0;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono-num {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .surface-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      transition: border-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .surface-card:hover {
+      border-color: var(--border-hover);
+    }
+
+    .input-dark {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      border-radius: 10px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .input-dark:focus {
+      outline: none;
+      border-color: var(--accent-gold);
+      box-shadow: 0 0 0 2px rgba(212, 163, 89, 0.15);
+    }
+
+    .input-dark::placeholder {
+      color: var(--text-muted);
+    }
+
+    .btn-ghost {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      border-radius: 9px;
+      transition: all 0.15s ease;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--border-hover);
+      color: var(--text-primary);
+      background-color: #232836;
+    }
+
+    .btn-gold {
+      background-color: var(--accent-gold);
+      color: #12100c;
+      font-weight: 600;
+      border-radius: 10px;
+      transition: filter 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-gold:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-gold:active {
+      transform: scale(0.98);
+    }
+
+    @keyframes soft-pulse {
+      0%, 100% { border-color: rgba(201, 100, 100, 0.55); }
+      50% { border-color: rgba(201, 100, 100, 0.2); }
+    }
+
+    .card-expired {
+      animation: soft-pulse 2.2s infinite ease-in-out;
+    }
+
+    .card-soon {
+      border-color: rgba(204, 142, 69, 0.45);
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-base);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2a3040;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3a4256;
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-5 md:p-6">
+  <div class="max-w-6xl mx-auto space-y-5">
+
+    <!-- Header & Summary Bar -->
+    <header class="surface-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background: var(--accent-gold-dim); border: 1px solid rgba(212,163,89,0.28); color: var(--accent-gold);">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="13" r="8"></circle>
+            <path d="M12 9v4l2 2"></path>
+            <path d="M5 3 2 6"></path>
+            <path d="m22 6-3-3"></path>
+            <path d="M6.38 18.7 4 21"></path>
+            <path d="M17.64 18.67 20 21"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-[#e6e8ee]">L2 Кач-Трекер</h1>
+            <span id="sync-status" class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#1c202b] border border-[#262b38] text-[#9299aa]">Подключение...</span>
+          </div>
+          <p class="text-xs sm:text-sm text-[#9299aa]">Онлайн-синхронизация таймеров и пати для всех участников</p>
+        </div>
+      </div>
+
+      <!-- Stats & Global Actions -->
+      <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+        <div class="px-3 py-2 rounded-xl bg-[#1c202b] border border-[#262b38] flex items-center gap-2.5">
+          <span class="text-xs text-[#9299aa]">Активных:</span>
+          <span id="stat-active" class="font-mono-num text-sm font-semibold text-[#e6e8ee]">0</span>
+        </div>
+
+        <div class="px-3 py-2 rounded-xl bg-[#1c202b] border border-[#262b38] flex items-center gap-2.5" title="Доход за сегодняшний день (активные оплаченные + завершённые сегодня)">
+          <span class="text-xs text-[#9299aa]">Сегодня:</span>
+          <span id="stat-earned-today" class="font-mono-num text-sm font-semibold text-[#4ea87b]">0</span>
+        </div>
+
+        <div class="px-3 py-2 rounded-xl bg-[#1c202b] border border-[#262b38] flex items-center gap-2.5" title="Общий доход за всё время">
+          <span class="text-xs text-[#9299aa]">Всего:</span>
+          <span id="stat-earned-total" class="font-mono-num text-sm font-semibold text-[#d4a359]">0</span>
+        </div>
+
+        <button id="btn-sound" type="button" class="btn-ghost px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Звук окончания таймера (локально для вашего браузера)">
+          <span id="sound-icon"></span>
+          <span id="sound-label">Звук вкл</span>
+        </button>
+
+        <button id="btn-pause-all" type="button" class="btn-ghost px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Поставить все активные таймеры на паузу или возобновить">
+          <span id="pause-all-label">Пауза всем</span>
+        </button>
+
+        <div class="inline-flex rounded-[9px] overflow-hidden border border-[#262b38] bg-[#1c202b]">
+          <button id="btn-quick-wts" type="button" class="px-3 py-2 text-xs sm:text-sm text-[#9299aa] hover:text-[#e6e8ee] hover:bg-[#232836] flex items-center gap-1.5 transition-colors" title="Скопировать текст продажи кача (WTS)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span>Копир. WTS</span>
+          </button>
+          <button id="btn-edit-wts-tab" type="button" class="px-2 py-2 border-l border-[#262b38] text-[#9299aa] hover:text-[#d4a359] hover:bg-[#232836] transition-colors" title="Редактировать текст WTS и тариф">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+          </button>
+        </div>
+
+        <button id="btn-open-paste" type="button" class="btn-ghost px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Вставить из буфера (Ctrl+V): ник - 15:40 +10 минут">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+          <span>Вставить</span>
+        </button>
+
+        <button id="btn-open-add" type="button" class="btn-gold px-3.5 py-2 text-xs sm:text-sm flex items-center gap-1.5">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span>Добавить клиента</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs & Compact Rate / Lang Controls -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="inline-flex p-1 rounded-xl bg-[#151821] border border-[#262b38]">
+        <button id="tab-active" type="button" class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors bg-[#1c202b] text-[#e6e8ee]">
+          Пати / Слоты <span id="tab-active-count" class="ml-1 text-xs text-[#9299aa]">0</span>
+        </button>
+        <button id="tab-history" type="button" class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors text-[#9299aa] hover:text-[#e6e8ee]">
+          История <span id="tab-history-count" class="ml-1 text-xs text-[#5f6678]">0</span>
+        </button>
+        <button id="tab-templates" type="button" class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors text-[#9299aa] hover:text-[#e6e8ee]">
+          Шаблоны
+        </button>
+      </div>
+
+      <div id="currency-filter-wrap" class="flex flex-wrap items-center gap-2.5 text-xs text-[#9299aa]">
+        <div class="flex items-center gap-1.5" title="Время начала кача (от него считается, сколько уже стоит человек)">
+          <span>Старт:</span>
+          <input id="session-start-time" type="time" value="11:30" class="input-dark px-2 py-1 text-xs font-mono-num">
+        </div>
+
+        <div class="flex items-center gap-1.5" title="Авто-расчёт цены при добавлении и продлении (+30м/+1ч)">
+          <span>Тариф/ч:</span>
+          <input id="hourly-rate" type="number" min="0" step="any" placeholder="0" class="input-dark w-16 px-2 py-1 text-xs font-mono-num text-center">
+        </div>
+
+        <select id="default-currency" class="input-dark px-2.5 py-1 text-xs" title="Валюта по умолчанию">
+          <option value="kk">kk (Адена)</option>
+          <option value="Coin">Coin</option>
+          <option value="₽">₽</option>
+          <option value="$">$</option>
+        </select>
+
+        <button id="btn-chat-lang" type="button" class="btn-ghost px-2.5 py-1 text-xs font-mono-num" title="Язык шаблонов копирования для игрового чата">
+          Чат: <span id="chat-lang-label" class="text-[#d4a359] font-semibold">RU</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Active Slots View -->
+    <main id="view-active">
+      <div id="slots-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+      <!-- Empty State -->
+      <div id="empty-active" class="hidden surface-card p-10 text-center space-y-3">
+        <div class="w-12 h-12 mx-auto rounded-2xl flex items-center justify-center bg-[#1c202b] border border-[#262b38] text-[#9299aa]">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+        </div>
+        <div class="space-y-1">
+          <p class="text-base font-medium text-[#e6e8ee]">Нет активных клиентов</p>
+          <p class="text-sm text-[#9299aa]">Добавьте первого клиента, чтобы запустить обратный отсчёт кача.</p>
+        </div>
+        <button id="btn-empty-add" type="button" class="btn-gold px-4 py-2 text-sm inline-flex items-center gap-1.5">
+          <span>+ Добавить клиента</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- History View -->
+    <section id="view-history" class="hidden space-y-4">
+      <div class="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+          <div class="inline-flex p-0.5 rounded-lg bg-[#1c202b] border border-[#262b38]">
+            <button id="hist-filter-today" type="button" class="px-3 py-1 rounded-md text-xs font-medium transition-colors bg-[#262b38] text-[#e6e8ee]">Сегодня</button>
+            <button id="hist-filter-all" type="button" class="px-3 py-1 rounded-md text-xs font-medium transition-colors text-[#9299aa] hover:text-[#e6e8ee]">Всё время</button>
+          </div>
+          <div>
+            <span class="text-[#9299aa]">Сессий:</span>
+            <span id="hist-count" class="ml-1 font-mono-num font-semibold text-[#e6e8ee]">0</span>
+          </div>
+          <div>
+            <span class="text-[#9299aa]">Время:</span>
+            <span id="hist-duration" class="ml-1 font-mono-num font-semibold text-[#e6e8ee]">0м</span>
+          </div>
+          <div>
+            <span class="text-[#9299aa]">Доход:</span>
+            <span id="hist-totals" class="ml-1 font-mono-num font-semibold text-[#d4a359]">0</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-export-json" type="button" class="btn-ghost px-3 py-1.5 text-xs" title="Скачать резервную копию данных">
+            Экспорт JSON
+          </button>
+          <button id="btn-import-json" type="button" class="btn-ghost px-3 py-1.5 text-xs" title="Восстановить данные из файла">
+            Импорт
+          </button>
+          <input id="import-file-input" type="file" accept=".json,application/json" class="hidden">
+          <button id="btn-clear-history" type="button" class="btn-ghost px-3 py-1.5 text-xs text-[#c96464] hover:border-[#c96464]/50">
+            Очистить историю
+          </button>
+        </div>
+      </div>
+
+      <div id="history-list" class="space-y-2.5"></div>
+
+      <div id="empty-history" class="hidden surface-card p-10 text-center text-sm text-[#9299aa]">
+        Завершённых заказов за выбранный период нет. Когда клиент закончит кач, нажмите «Готово» на его карточке.
+      </div>
+    </section>
+
+    <!-- Templates View -->
+    <section id="view-templates" class="hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="surface-card p-5 space-y-3 flex flex-col justify-between">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-[#e6e8ee]">Текст продажи кача (WTS)</h2>
+              <p class="text-xs text-[#9299aa]">Короткое объявление для шаута / трейд-чата</p>
+            </div>
+            <button id="btn-copy-wts" type="button" class="btn-gold px-3 py-1.5 text-xs flex items-center gap-1.5 shrink-0">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <span>Скопировать</span>
+            </button>
+          </div>
+          <textarea id="tpl-wts-input" rows="4" class="input-dark w-full px-3 py-2.5 text-sm font-mono-num" placeholder="WTS AFK EXP 64-72 28kk+ exp\h PM more info"></textarea>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-[11px] text-[#5f6678]">Синхронизируется онлайн</span>
+          <button id="btn-save-wts" type="button" class="btn-ghost px-3 py-1.5 text-xs">Сохранить</button>
+        </div>
+      </div>
+
+      <div class="surface-card p-5 space-y-3 flex flex-col justify-between">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-[#e6e8ee]">Подробности в ЛС (тариф, где и как качаем)</h2>
+              <p class="text-xs text-[#9299aa]">Готовый ответ клиенту с ценой, спотом и условиями</p>
+            </div>
+            <button id="btn-copy-info" type="button" class="btn-gold px-3 py-1.5 text-xs flex items-center gap-1.5 shrink-0">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <span>Скопировать</span>
+            </button>
+          </div>
+          <textarea id="tpl-info-input" rows="4" class="input-dark w-full px-3 py-2.5 text-sm" placeholder="Локация, тариф и условия кача..."></textarea>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-[11px] text-[#5f6678]">Синхронизируется онлайн</span>
+          <button id="btn-save-info" type="button" class="btn-ghost px-3 py-1.5 text-xs">Сохранить</button>
+        </div>
+      </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Add / Edit Client Modal -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="surface-card w-full max-w-md p-5 space-y-4 shadow-2xl" style="background-color: #151821;">
+      <div class="flex items-center justify-between">
+        <h2 id="modal-title" class="text-base font-semibold text-[#e6e8ee]">Новый клиент на кач</h2>
+        <button id="btn-close-modal" type="button" class="text-[#9299aa] hover:text-[#e6e8ee] p-1">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="client-form" class="space-y-4">
+        <input type="hidden" id="form-edit-id" value="">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-[#9299aa] mb-1.5" for="form-nick">Ник персонажа</label>
+            <input id="form-nick" type="text" required placeholder="Напр. Overlord77" class="input-dark w-full px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs text-[#9299aa] mb-1.5" for="form-note">Уровень / заметка</label>
+            <input id="form-note" type="text" placeholder="Напр. 64→70, Рифт" class="input-dark w-full px-3 py-2 text-sm">
+          </div>
+        </div>
+
+        <!-- Duration -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs text-[#9299aa]">Длительность</label>
+            <div class="flex gap-1.5">
+              <button type="button" data-preset="30" class="preset-btn btn-ghost px-2 py-0.5 text-xs">30м</button>
+              <button type="button" data-preset="60" class="preset-btn btn-ghost px-2 py-0.5 text-xs">1ч</button>
+              <button type="button" data-preset="120" class="preset-btn btn-ghost px-2 py-0.5 text-xs">2ч</button>
+              <button type="button" data-preset="180" class="preset-btn btn-ghost px-2 py-0.5 text-xs">3ч</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="relative">
+              <input id="form-hours" type="number" min="0" max="99" value="1" class="input-dark w-full px-3 py-2 text-sm font-mono-num pr-10">
+              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#5f6678]">час</span>
+            </div>
+            <div class="relative">
+              <input id="form-minutes" type="number" min="0" max="59" value="0" class="input-dark w-full px-3 py-2 text-sm font-mono-num pr-10">
+              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#5f6678]">мин</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Price & Paid -->
+        <div class="grid grid-cols-12 gap-3 items-end">
+          <div class="col-span-5">
+            <label class="block text-xs text-[#9299aa] mb-1.5" for="form-price">Цена</label>
+            <input id="form-price" type="number" min="0" step="any" placeholder="0" class="input-dark w-full px-3 py-2 text-sm font-mono-num">
+          </div>
+          <div class="col-span-3">
+            <label class="block text-xs text-[#9299aa] mb-1.5" for="form-currency">Валюта</label>
+            <select id="form-currency" class="input-dark w-full px-2.5 py-2 text-sm">
+              <option value="kk">kk</option>
+              <option value="Coin">Coin</option>
+              <option value="₽">₽</option>
+              <option value="$">$</option>
+            </select>
+          </div>
+          <div class="col-span-4">
+            <label class="flex items-center gap-2 cursor-pointer select-none px-3 py-2 rounded-lg bg-[#1c202b] border border-[#262b38]">
+              <input id="form-paid" type="checkbox" class="accent-[#4ea87b] w-4 h-4">
+              <span class="text-xs sm:text-sm text-[#e6e8ee]">Оплачено</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="form-autostart-wrap" class="flex items-center justify-between pt-1">
+          <label class="flex items-center gap-2 cursor-pointer select-none text-xs sm:text-sm text-[#9299aa]">
+            <input id="form-autostart" type="checkbox" checked class="accent-[#d4a359] w-4 h-4">
+            <span>Запустить таймер сразу</span>
+          </label>
+        </div>
+
+        <div class="flex justify-end gap-2.5 pt-2">
+          <button id="btn-cancel-modal" type="button" class="btn-ghost px-4 py-2 text-sm">Отмена</button>
+          <button type="submit" class="btn-gold px-5 py-2 text-sm">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Paste / Import Text Modal -->
+  <div id="paste-backdrop" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="surface-card w-full max-w-xl p-5 space-y-4 shadow-2xl max-h-[90vh] flex flex-col" style="background-color: #151821;">
+      <div class="flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-base font-semibold text-[#e6e8ee]">Вставить из буфера</h2>
+          <p class="text-xs text-[#9299aa] mt-0.5">Формат: <span class="font-mono-num text-[#d4a359]">ник - 15:40 +10 минут</span> (можно несколько строк)</p>
+        </div>
+        <button id="btn-close-paste" type="button" class="text-[#9299aa] hover:text-[#e6e8ee] p-1">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <textarea id="paste-textarea" rows="3" placeholder="w126 - 15:40 +10 минут&#10;пурпл - 13:40 + 10 минут" class="input-dark w-full px-3 py-2 text-sm font-mono-num shrink-0"></textarea>
+
+      <div id="paste-preview-wrap" class="space-y-2 overflow-y-auto pr-1 min-h-0 flex-1">
+        <div id="paste-preview-list" class="space-y-2"></div>
+        <div id="paste-preview-empty" class="text-xs text-[#5f6678] py-3 text-center">
+          Вставьте строки со временем окончания — здесь появится расчёт и выбор часов.
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#262b38] shrink-0">
+        <div class="flex items-center gap-4">
+          <label class="flex items-center gap-2 cursor-pointer select-none text-xs text-[#9299aa]">
+            <input id="paste-paid" type="checkbox" class="accent-[#4ea87b] w-4 h-4">
+            <span>Оплачено</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer select-none text-xs text-[#9299aa]">
+            <input id="paste-autostart" type="checkbox" checked class="accent-[#d4a359] w-4 h-4">
+            <span>Запустить сразу</span>
+          </label>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-cancel-paste" type="button" class="btn-ghost px-4 py-2 text-sm">Отмена</button>
+          <button id="btn-submit-paste" type="button" class="btn-gold px-4 py-2 text-sm disabled:opacity-40" disabled>Добавить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-page Confirm Modal -->
+  <div id="confirm-backdrop" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="surface-card w-full max-w-sm p-5 space-y-4 shadow-2xl" style="background-color: #151821;">
+      <p id="confirm-text" class="text-sm text-[#e6e8ee]"></p>
+      <div class="flex justify-end gap-2.5">
+        <button id="confirm-no" type="button" class="btn-ghost px-3.5 py-1.5 text-xs sm:text-sm">Отмена</button>
+        <button id="confirm-yes" type="button" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-[#c96464] text-white hover:brightness-110">Подтвердить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle Toast -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-[#1c202b] border border-[#353c4f] text-sm text-[#e6e8ee] shadow-lg transition-opacity duration-200"></div>
+
+  <script>
+    (function () {
+      // =========================================================================
+      // НАСТРОЙКА FIREBASE — вставьте сюда ваш firebaseConfig из консоли Firebase
+      // =========================================================================
+      const FIREBASE_CONFIG = {
+        apiKey: "AIzaSyAZcIQ7gnrSPdSEhsv6AkI8LKQbojZ2FME",
+        authDomain: "la2farm.firebaseapp.com",
+        databaseURL: "https://la2farm-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "la2farm",
+        storageBucket: "la2farm.firebasestorage.app",
+        messagingSenderId: "41530899175",
+        appId: "1:41530899175:web:f8518a6cd6db738fcf4042",
+        measurementId: "G-N4CEM4VTYS"
+      };
+
+      const ROOM_ID = new URLSearchParams(window.location.search).get('room') || 'default';
+      const STORAGE_KEY = 'l2_kach_tracker_v1';
+      const SOUND_KEY = 'l2_kach_sound_local_v1';
+      const SOON_THRESHOLD_MS = 5 * 60 * 1000;
+      const DEFAULT_TITLE = 'L2 Кач-Трекер — Учёт пати и таймеры';
+
+      const defaultState = {
+        slots: [],
+        history: [],
+        settings: {
+          soundEnabled: true,
+          defaultCurrency: 'kk',
+          hourlyRate: 0,
+          chatLang: 'ru',
+          sessionStartTime: '11:30',
+          wtsText: 'WTS AFK EXP 64-72 28kk+ exp\\h PM more info',
+          infoText: 'Локация: ... | Тариф: ... / час | Формат: АФК кач, вы просто стоите на споте, бафф и хил с нас. Отсчёт времени после инвайта и оплаты.'
+        }
+      };
+
+      let state = loadState();
+      let activeTab = 'active';
+      let historyFilter = 'today';
+      let audioCtx = null;
+      let confirmCallback = null;
+      let tickInterval = null;
+      let priceManuallyEdited = false;
+
+      // Firebase runtime state
+      let db = null;
+      let stateRef = null;
+      let serverTimeOffset = 0;
+      let syncDebounceTimer = null;
+      let isFirebaseReady = false;
+
+      function nowServer() {
+        return Date.now() + serverTimeOffset;
+      }
+
+      function setSyncStatus(mode, text) {
+        const el = document.getElementById('sync-status');
+        if (!el) return;
+        el.textContent = text;
+        el.className = 'px-2 py-0.5 rounded-md text-[11px] font-medium border';
+        if (mode === 'online') {
+          el.style.background = 'var(--accent-sage-dim)';
+          el.style.borderColor = 'rgba(78, 168, 123, 0.4)';
+          el.style.color = 'var(--accent-sage)';
+        } else if (mode === 'connecting') {
+          el.style.background = 'var(--accent-amber-dim)';
+          el.style.borderColor = 'rgba(204, 142, 69, 0.4)';
+          el.style.color = 'var(--accent-amber)';
+        } else {
+          el.style.background = 'var(--bg-elevated)';
+          el.style.borderColor = 'var(--border-subtle)';
+          el.style.color = 'var(--text-secondary)';
+        }
+      }
+
+      function normalizeState(raw) {
+        const slotsRaw = raw?.slots;
+        const historyRaw = raw?.history;
+        const slots = Array.isArray(slotsRaw)
+          ? slotsRaw.filter(Boolean)
+          : (slotsRaw && typeof slotsRaw === 'object' ? Object.values(slotsRaw).filter(Boolean) : []);
+        const history = Array.isArray(historyRaw)
+          ? historyRaw.filter(Boolean)
+          : (historyRaw && typeof historyRaw === 'object' ? Object.values(historyRaw).filter(Boolean) : []);
+
+        return {
+          slots,
+          history,
+          settings: {
+            soundEnabled: loadLocalSound(),
+            defaultCurrency: raw?.settings?.defaultCurrency || 'kk',
+            hourlyRate: Number(raw?.settings?.hourlyRate) || 0,
+            chatLang: raw?.settings?.chatLang === 'en' ? 'en' : 'ru',
+            sessionStartTime: /^([01]?\d|2[0-3]):[0-5]\d$/.test(raw?.settings?.sessionStartTime || '') ? raw.settings.sessionStartTime : '11:30',
+            wtsText: typeof raw?.settings?.wtsText === 'string' ? raw.settings.wtsText : defaultState.settings.wtsText,
+            infoText: typeof raw?.settings?.infoText === 'string' ? raw.settings.infoText : defaultState.settings.infoText
+          }
+        };
+      }
+
+      function loadLocalSound() {
+        try {
+          const val = localStorage.getItem(SOUND_KEY);
+          return val === null ? true : val === 'true';
+        } catch (e) {
+          return true;
+        }
+      }
+
+      function saveLocalSound(enabled) {
+        try {
+          localStorage.setItem(SOUND_KEY, String(Boolean(enabled)));
+        } catch (e) {}
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            const init = structuredClone(defaultState);
+            init.settings.soundEnabled = loadLocalSound();
+            return init;
+          }
+          return normalizeState(JSON.parse(raw));
+        } catch (e) {
+          return structuredClone(defaultState);
+        }
+      }
+
+      function saveLocalCache() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function pushToFirebase() {
+        if (!isFirebaseReady || !stateRef) return;
+        const payload = {
+          slots: state.slots,
+          history: state.history,
+          settings: {
+            defaultCurrency: state.settings.defaultCurrency,
+            hourlyRate: state.settings.hourlyRate,
+            chatLang: state.settings.chatLang,
+            sessionStartTime: state.settings.sessionStartTime,
+            wtsText: state.settings.wtsText,
+            infoText: state.settings.infoText
+          },
+          updatedAt: firebase.database.ServerValue.TIMESTAMP
+        };
+        stateRef.set(payload).catch(() => {
+          setSyncStatus('offline', 'Ошибка синхр.');
+        });
+      }
+
+      function saveState(debounceMs = 0) {
+        saveLocalCache();
+        if (!isFirebaseReady) return;
+        clearTimeout(syncDebounceTimer);
+        if (debounceMs > 0) {
+          syncDebounceTimer = setTimeout(pushToFirebase, debounceMs);
+        } else {
+          pushToFirebase();
+        }
+      }
+
+      function initFirebase() {
+        const hasConfig = FIREBASE_CONFIG &&
+          FIREBASE_CONFIG.databaseURL &&
+          !String(FIREBASE_CONFIG.databaseURL).startsWith('PASTE_') &&
+          typeof firebase !== 'undefined';
+
+        if (!hasConfig) {
+          setSyncStatus('offline', 'Локально (нужен Firebase)');
+          return;
+        }
+
+        try {
+          setSyncStatus('connecting', 'Подключение...');
+          if (!firebase.apps.length) {
+            firebase.initializeApp(FIREBASE_CONFIG);
+          }
+          db = firebase.database();
+          const safeRoom = ROOM_ID.replace(/[.#$\[\]\/]/g, '_');
+          stateRef = db.ref(`l2_kach_tracker/rooms/${safeRoom}`);
+
+          db.ref('.info/serverTimeOffset').on('value', (snap) => {
+            serverTimeOffset = snap.val() || 0;
+          });
+
+          db.ref('.info/connected').on('value', (snap) => {
+            if (snap.val() === true) {
+              setSyncStatus('online', `Онлайн · ${safeRoom}`);
+            } else {
+              setSyncStatus('connecting', 'Переподключение...');
+            }
+          });
+
+          let initialLoaded = false;
+          stateRef.on('value', (snap) => {
+            isFirebaseReady = true;
+            const val = snap.val();
+            if (!val) {
+              if (!initialLoaded) {
+                initialLoaded = true;
+                pushToFirebase();
+              }
+              return;
+            }
+            initialLoaded = true;
+            state = normalizeState(val);
+            saveLocalCache();
+            renderAll();
+          }, (err) => {
+            setSyncStatus('offline', 'Нет доступа к БД');
+          });
+        } catch (e) {
+          setSyncStatus('offline', 'Ошибка Firebase');
+        }
+      }
+
+      function initAudio() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playChime(isSoon = false) {
+        if (!state.settings.soundEnabled) return;
+        try {
+          initAudio();
+          if (!audioCtx) return;
+          const now = audioCtx.currentTime;
+          const freqs = isSoon ? [440] : [523.25, 659.25];
+          freqs.forEach((f, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now + idx * 0.14);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+            gain.gain.exponentialRampToValueAtTime(isSoon ? 0.08 : 0.12, now + idx * 0.14 + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.45);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.14);
+            osc.stop(now + idx * 0.14 + 0.48);
+          });
+        } catch (e) {}
+      }
+
+      function formatDuration(ms) {
+        const isNegative = ms < 0;
+        const absSec = Math.floor(Math.abs(ms) / 1000);
+        const h = Math.floor(absSec / 3600);
+        const m = Math.floor((absSec % 3600) / 60);
+        const s = absSec % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        const str = `${pad(h)}:${pad(m)}:${pad(s)}`;
+        return isNegative ? `+${str}` : str;
+      }
+
+      function formatShortTitleTime(ms) {
+        const isNeg = ms < 0;
+        const absSec = Math.floor(Math.abs(ms) / 1000);
+        const h = Math.floor(absSec / 3600);
+        const m = Math.floor((absSec % 3600) / 60);
+        const s = absSec % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        const core = h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+        return isNeg ? `+${core}` : core;
+      }
+
+      function formatShortDuration(ms, lang = 'ru') {
+        const totalMin = Math.round(ms / 60000);
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        if (lang === 'en') {
+          if (h > 0 && m > 0) return `${h}h ${m}m`;
+          if (h > 0) return `${h}h`;
+          return `${m}m`;
+        }
+        if (h > 0 && m > 0) return `${h}ч ${m}м`;
+        if (h > 0) return `${h}ч`;
+        return `${m}м`;
+      }
+
+      function formatEndTime(epochMs) {
+        if (!epochMs) return '';
+        return new Date(epochMs).toLocaleTimeString('ru-RU', {
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      }
+
+      function roundPrice(val) {
+        return Math.round((Number(val) || 0) * 100) / 100;
+      }
+
+      function formatMoney(amount, currency) {
+        const num = Number(amount) || 0;
+        const formatted = Number.isInteger(num) ? String(num) : roundPrice(num).toString();
+        return `${formatted} ${currency}`;
+      }
+
+      function computeTotalsByCurrency(items) {
+        const map = {};
+        items.forEach((item) => {
+          if (!item.paid || !item.price) return;
+          const cur = item.currency || 'kk';
+          map[cur] = (map[cur] || 0) + Number(item.price);
+        });
+        const entries = Object.entries(map);
+        if (entries.length === 0) return '0 ' + state.settings.defaultCurrency;
+        return entries.map(([cur, val]) => formatMoney(val, cur)).join(' · ');
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function copyToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+        }
+        return Promise.resolve(fallbackCopy(text));
+      }
+
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) {}
+      }
+
+      function getSessionStartEpoch(now = nowServer(), timeStr = state.settings.sessionStartTime) {
+        const str = /^([01]?\d|2[0-3]):([0-5]\d)$/.test(timeStr || '') ? timeStr : '11:30';
+        const [hh, mm] = str.split(':').map((n) => parseInt(n, 10));
+        const d = new Date(now);
+        d.setHours(hh, mm, 0, 0);
+        if (d.getTime() > now + 12 * 3600000) {
+          d.setDate(d.getDate() - 1);
+        }
+        return d.getTime();
+      }
+
+      function getElapsedFromStartMs(slot, now = nowServer()) {
+        const startEpoch = getSessionStartEpoch(now, slot?.startTimeStr || state.settings.sessionStartTime);
+        return Math.max(0, now - startEpoch);
+      }
+
+      function getRemainingMs(slot, now = nowServer()) {
+        if (slot.status === 'running' && slot.targetEndTime) {
+          return slot.targetEndTime - now;
+        }
+        return slot.remainingMs ?? slot.totalDurationMs;
+      }
+
+      function checkNotifications() {
+        const now = nowServer();
+        let changed = false;
+        state.slots.forEach((slot) => {
+          if (slot.status === 'running' && slot.targetEndTime) {
+            const rem = slot.targetEndTime - now;
+            if (rem <= 0 && !slot.notifiedExpired) {
+              slot.notifiedExpired = true;
+              slot.notifiedSoon = true;
+              changed = true;
+              playChime(false);
+              showToast(`Время вышло: ${slot.nick}`);
+            } else if (rem > 0 && rem <= SOON_THRESHOLD_MS && !slot.notifiedSoon) {
+              slot.notifiedSoon = true;
+              changed = true;
+              playChime(true);
+              showToast(`Осталось <5 мин: ${slot.nick}`);
+            }
+          }
+        });
+        if (changed) saveState();
+      }
+
+      function updateDocumentTitle(now = nowServer()) {
+        const runningSlots = state.slots
+          .filter((s) => s.status === 'running')
+          .sort((a, b) => getRemainingMs(a, now) - getRemainingMs(b, now));
+
+        if (runningSlots.length === 0) {
+          document.title = DEFAULT_TITLE;
+          return;
+        }
+
+        const next = runningSlots[0];
+        const rem = getRemainingMs(next, now);
+        const prefix = rem <= 0 ? '⏰ ' : '';
+        document.title = `${prefix}${formatShortTitleTime(rem)} · ${next.nick} — L2 Кач`;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+      }
+
+      function openConfirm(text, onYes) {
+        document.getElementById('confirm-text').textContent = text;
+        confirmCallback = onYes;
+        document.getElementById('confirm-backdrop').classList.remove('hidden');
+      }
+
+      function closeConfirm() {
+        confirmCallback = null;
+        document.getElementById('confirm-backdrop').classList.add('hidden');
+      }
+
+      function renderHeaderStats() {
+        const now = nowServer();
+        const activeCount = state.slots.filter((s) => s.status === 'running' && getRemainingMs(s, now) > 0).length;
+        document.getElementById('stat-active').textContent = `${activeCount} / ${state.slots.length}`;
+        document.getElementById('tab-active-count').textContent = state.slots.length;
+        document.getElementById('tab-history-count').textContent = state.history.length;
+
+        const todayPaidItems = [
+          ...state.slots.filter((s) => s.paid),
+          ...state.history.filter((h) => h.paid && isSameDay(h.finishedAt, now))
+        ];
+        const allPaidItems = [
+          ...state.slots.filter((s) => s.paid),
+          ...state.history.filter((h) => h.paid)
+        ];
+        document.getElementById('stat-earned-today').textContent = computeTotalsByCurrency(todayPaidItems);
+        document.getElementById('stat-earned-total').textContent = computeTotalsByCurrency(allPaidItems);
+
+        const soundOn = state.settings.soundEnabled;
+        document.getElementById('sound-label').textContent = soundOn ? 'Звук вкл' : 'Без звука';
+        document.getElementById('sound-icon').innerHTML = soundOn
+          ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>'
+          : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>';
+
+        const hasRunning = state.slots.some((s) => s.status === 'running');
+        document.getElementById('pause-all-label').textContent = hasRunning ? 'Пауза всем' : 'Запустить всем';
+        document.getElementById('btn-pause-all').disabled = state.slots.length === 0;
+        document.getElementById('btn-pause-all').style.opacity = state.slots.length === 0 ? '0.45' : '1';
+
+        document.getElementById('chat-lang-label').textContent = state.settings.chatLang.toUpperCase();
+        const rateInput = document.getElementById('hourly-rate');
+        if (document.activeElement !== rateInput) {
+          rateInput.value = state.settings.hourlyRate || '';
+        }
+        document.getElementById('default-currency').value = state.settings.defaultCurrency;
+        const startInput = document.getElementById('session-start-time');
+        if (startInput && document.activeElement !== startInput) {
+          startInput.value = state.settings.sessionStartTime || '11:30';
+        }
+      }
+
+      function renderSlots() {
+        const grid = document.getElementById('slots-grid');
+        const empty = document.getElementById('empty-active');
+
+        if (state.slots.length === 0) {
+          grid.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        const now = nowServer();
+        const sortedSlots = [...state.slots].sort((a, b) => getRemainingMs(a, now) - getRemainingMs(b, now));
+
+        grid.innerHTML = sortedSlots.map((slot) => {
+          const rem = getRemainingMs(slot, now);
+          const isExpired = slot.status === 'running' && rem <= 0;
+          const isSoon = slot.status === 'running' && rem > 0 && rem <= SOON_THRESHOLD_MS;
+          const isRunning = slot.status === 'running' && rem > 0;
+          const progress = slot.totalDurationMs > 0
+            ? Math.max(0, Math.min(100, (rem / slot.totalDurationMs) * 100))
+            : 0;
+
+          let statusBadge = '';
+          let timerColor = '#e6e8ee';
+          let barColor = 'var(--accent-sage)';
+          let cardExtraClass = '';
+
+          if (isExpired) {
+            statusBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium" style="background: var(--accent-coral-dim); color: var(--accent-coral);">Время вышло</span>`;
+            timerColor = 'var(--accent-coral)';
+            barColor = 'var(--accent-coral)';
+            cardExtraClass = 'card-expired';
+          } else if (isSoon) {
+            statusBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium" style="background: var(--accent-amber-dim); color: var(--accent-amber);">Скоро конец</span>`;
+            timerColor = 'var(--accent-amber)';
+            barColor = 'var(--accent-amber)';
+            cardExtraClass = 'card-soon';
+          } else if (isRunning) {
+            statusBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium" style="background: var(--accent-sage-dim); color: var(--accent-sage);">Идёт кач</span>`;
+            timerColor = '#e6e8ee';
+            barColor = 'var(--accent-sage)';
+          } else {
+            statusBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium" style="background: var(--accent-amber-dim); color: var(--accent-amber);">Пауза</span>`;
+            timerColor = '#b4bac9';
+            barColor = 'var(--accent-amber)';
+          }
+
+          const bonusHint = slot.bonusMin > 0 ? ` (+${slot.bonusMin}м)` : '';
+          const endHint = slot.status === 'running' && slot.targetEndTime
+            ? `до ${formatEndTime(slot.targetEndTime)}${bonusHint}`
+            : `на паузе${bonusHint}`;
+          const startLabel = slot.startTimeStr || state.settings.sessionStartTime || '11:30';
+          const elapsedMs = getElapsedFromStartMs(slot, now);
+          const elapsedText = `с ${startLabel} · стоит ${formatShortDuration(elapsedMs)}`;
+
+          const paidBadge = slot.paid
+            ? `<button type="button" data-action="toggle-paid" data-id="${slot.id}" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors" style="background: var(--accent-sage-dim); color: var(--accent-sage);" title="Нажмите, чтобы изменить статус оплаты">Оплачено · ${formatMoney(slot.price, slot.currency)}</button>`
+            : `<button type="button" data-action="toggle-paid" data-id="${slot.id}" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors" style="background: var(--accent-gold-dim); color: var(--accent-gold);" title="Нажмите, чтобы отметить оплату">Долг · ${formatMoney(slot.price, slot.currency)}</button>`;
+
+          const playPauseBtn = slot.status === 'running'
+            ? `<button type="button" data-action="toggle-run" data-id="${slot.id}" class="btn-ghost px-3 py-1.5 text-xs font-medium flex items-center gap-1.5" title="Пауза">
+                 <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                 <span>Пауза</span>
+               </button>`
+            : `<button type="button" data-action="toggle-run" data-id="${slot.id}" class="btn-gold px-3 py-1.5 text-xs flex items-center gap-1.5" title="Запустить">
+                 <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                 <span>Старт</span>
+               </button>`;
+
+          return `
+            <article class="surface-card p-4 flex flex-col justify-between gap-3.5 ${cardExtraClass}" data-slot-id="${slot.id}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <h3 class="text-base font-semibold text-[#e6e8ee] truncate">${escapeHtml(slot.nick)}</h3>
+                    ${statusBadge}
+                  </div>
+                  ${slot.note ? `<p class="text-xs text-[#9299aa] mt-0.5 truncate">${escapeHtml(slot.note)}</p>` : '<p class="text-xs text-[#5f6678] mt-0.5">Без заметки</p>'}
+                </div>
+                <div class="flex items-center gap-0.5 shrink-0">
+                  <button type="button" data-action="copy-chat" data-id="${slot.id}" class="p-1.5 rounded-lg text-[#5f6678] hover:text-[#d4a359] hover:bg-[#1c202b] transition-colors" title="Скопировать сообщение для чата (${state.settings.chatLang.toUpperCase()})">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  </button>
+                  <button type="button" data-action="edit" data-id="${slot.id}" class="p-1.5 rounded-lg text-[#5f6678] hover:text-[#e6e8ee] hover:bg-[#1c202b] transition-colors" title="Редактировать">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                  </button>
+                  <button type="button" data-action="delete" data-id="${slot.id}" class="p-1.5 rounded-lg text-[#5f6678] hover:text-[#c96464] hover:bg-[#1c202b] transition-colors" title="Удалить слот">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <div data-timer-display="${slot.id}" class="font-mono-num text-3xl font-bold tracking-tight" style="color: ${timerColor};">
+                      ${formatDuration(rem)}
+                    </div>
+                    ${paidBadge}
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] font-mono-num">
+                    <span data-elapsed-display="${slot.id}" class="text-[#9299aa]">${elapsedText}</span>
+                    <span class="text-[#5f6678]">${endHint}</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-[#1c202b] overflow-hidden">
+                  <div data-progress-bar="${slot.id}" class="h-full rounded-full transition-all duration-300" style="width: ${progress}%; background-color: ${barColor};"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#262b38]/70">
+                <div class="flex items-center gap-1.5">
+                  ${playPauseBtn}
+                  <button type="button" data-action="add-min" data-min="10" data-id="${slot.id}" class="btn-ghost px-2 py-1.5 text-xs font-mono-num" title="Добавить 10 минут без изменения цены">+10м</button>
+                  <button type="button" data-action="add-min" data-min="30" data-id="${slot.id}" class="btn-ghost px-2 py-1.5 text-xs font-mono-num">+30м</button>
+                  <button type="button" data-action="add-min" data-min="60" data-id="${slot.id}" class="btn-ghost px-2 py-1.5 text-xs font-mono-num">+1ч</button>
+                </div>
+                <button type="button" data-action="finish" data-id="${slot.id}" class="btn-ghost px-2.5 py-1.5 text-xs text-[#4ea87b] hover:border-[#4ea87b]/50 flex items-center gap-1" title="Перенести в историю">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Готово</span>
+                </button>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function updateTimersOnly() {
+        checkNotifications();
+        const now = nowServer();
+        updateDocumentTitle(now);
+        let needsFullRender = false;
+
+        state.slots.forEach((slot) => {
+          const timerEl = document.querySelector(`[data-timer-display="${slot.id}"]`);
+          const barEl = document.querySelector(`[data-progress-bar="${slot.id}"]`);
+          if (!timerEl || !barEl) return;
+
+          const rem = getRemainingMs(slot, now);
+          timerEl.textContent = formatDuration(rem);
+
+          const elapsedEl = document.querySelector(`[data-elapsed-display="${slot.id}"]`);
+          if (elapsedEl) {
+            const startLabel = slot.startTimeStr || state.settings.sessionStartTime || '11:30';
+            const elapsedMs = getElapsedFromStartMs(slot, now);
+            elapsedEl.textContent = `с ${startLabel} · стоит ${formatShortDuration(elapsedMs)}`;
+          }
+
+          const progress = slot.totalDurationMs > 0
+            ? Math.max(0, Math.min(100, (rem / slot.totalDurationMs) * 100))
+            : 0;
+          barEl.style.width = `${progress}%`;
+
+          const cardEl = document.querySelector(`[data-slot-id="${slot.id}"]`);
+          if (slot.status === 'running' && cardEl) {
+            if (rem <= 0 && !cardEl.classList.contains('card-expired')) {
+              needsFullRender = true;
+            } else if (rem > 0 && rem <= SOON_THRESHOLD_MS && !cardEl.classList.contains('card-soon')) {
+              needsFullRender = true;
+            }
+          }
+        });
+
+        if (needsFullRender) {
+          renderAll();
+        }
+      }
+
+      function isSameDay(tsA, tsB) {
+        const a = new Date(tsA);
+        const b = new Date(tsB);
+        return a.getFullYear() === b.getFullYear() &&
+               a.getMonth() === b.getMonth() &&
+               a.getDate() === b.getDate();
+      }
+
+      function renderHistory() {
+        const list = document.getElementById('history-list');
+        const empty = document.getElementById('empty-history');
+        const btnToday = document.getElementById('hist-filter-today');
+        const btnAll = document.getElementById('hist-filter-all');
+
+        if (historyFilter === 'today') {
+          btnToday.classList.add('bg-[#262b38]', 'text-[#e6e8ee]');
+          btnToday.classList.remove('text-[#9299aa]');
+          btnAll.classList.remove('bg-[#262b38]', 'text-[#e6e8ee]');
+          btnAll.classList.add('text-[#9299aa]');
+        } else {
+          btnAll.classList.add('bg-[#262b38]', 'text-[#e6e8ee]');
+          btnAll.classList.remove('text-[#9299aa]');
+          btnToday.classList.remove('bg-[#262b38]', 'text-[#e6e8ee]');
+          btnToday.classList.add('text-[#9299aa]');
+        }
+
+        const now = nowServer();
+        const filtered = historyFilter === 'today'
+          ? state.history.filter((h) => isSameDay(h.finishedAt, now))
+          : state.history;
+
+        const totalDurationMs = filtered.reduce((acc, item) => acc + (item.totalDurationMs || 0), 0);
+        document.getElementById('hist-count').textContent = filtered.length;
+        document.getElementById('hist-duration').textContent = formatShortDuration(totalDurationMs);
+        document.getElementById('hist-totals').textContent = computeTotalsByCurrency(filtered);
+
+        if (filtered.length === 0) {
+          list.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        list.innerHTML = filtered.map((item) => {
+          const dateStr = new Date(item.finishedAt).toLocaleString('ru-RU', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+
+          return `
+            <div class="surface-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0 space-y-0.5">
+                <div class="flex items-center gap-2">
+                  <span class="font-medium text-sm text-[#e6e8ee]">${escapeHtml(item.nick)}</span>
+                  ${item.note ? `<span class="text-xs text-[#9299aa]">· ${escapeHtml(item.note)}</span>` : ''}
+                </div>
+                <div class="text-xs text-[#5f6678] font-mono-num">
+                  ${dateStr} · Заказ: ${formatShortDuration(item.totalDurationMs)}
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2.5">
+                <span class="px-2.5 py-1 rounded-lg text-xs font-mono-num font-medium" style="background: ${item.paid ? 'var(--accent-sage-dim)' : 'var(--accent-gold-dim)'}; color: ${item.paid ? 'var(--accent-sage)' : 'var(--accent-gold)'};">
+                  ${item.paid ? 'Оплачено' : 'Не оплачено'} · ${formatMoney(item.price, item.currency)}
+                </span>
+                <button type="button" data-hist-action="repeat" data-id="${item.id}" class="btn-ghost px-2.5 py-1 text-xs">Повторить</button>
+                <button type="button" data-hist-action="delete" data-id="${item.id}" class="p-1.5 rounded-lg text-[#5f6678] hover:text-[#c96464] hover:bg-[#1c202b]" title="Удалить запись">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderTemplates() {
+        const wtsEl = document.getElementById('tpl-wts-input');
+        const infoEl = document.getElementById('tpl-info-input');
+        if (wtsEl && document.activeElement !== wtsEl) {
+          wtsEl.value = state.settings.wtsText ?? defaultState.settings.wtsText;
+        }
+        if (infoEl && document.activeElement !== infoEl) {
+          infoEl.value = state.settings.infoText ?? defaultState.settings.infoText;
+        }
+      }
+
+      function renderAll() {
+        renderHeaderStats();
+        renderSlots();
+        renderHistory();
+        renderTemplates();
+        updateDocumentTitle();
+      }
+
+      function updateAutoPrice() {
+        if (priceManuallyEdited) return;
+        const rate = state.settings.hourlyRate;
+        if (!rate || rate <= 0) return;
+        const h = Math.max(0, parseInt(document.getElementById('form-hours').value, 10) || 0);
+        const m = Math.max(0, parseInt(document.getElementById('form-minutes').value, 10) || 0);
+        const totalHours = h + m / 60;
+        document.getElementById('form-price').value = roundPrice(totalHours * rate);
+      }
+
+      function openAddModal(editSlot = null) {
+        const modal = document.getElementById('modal-backdrop');
+        const title = document.getElementById('modal-title');
+        const editId = document.getElementById('form-edit-id');
+        const nick = document.getElementById('form-nick');
+        const note = document.getElementById('form-note');
+        const hours = document.getElementById('form-hours');
+        const minutes = document.getElementById('form-minutes');
+        const price = document.getElementById('form-price');
+        const currency = document.getElementById('form-currency');
+        const paid = document.getElementById('form-paid');
+        const autoWrap = document.getElementById('form-autostart-wrap');
+
+        if (editSlot) {
+          priceManuallyEdited = true;
+          title.textContent = 'Редактировать клиента';
+          editId.value = editSlot.id;
+          nick.value = editSlot.nick;
+          note.value = editSlot.note || '';
+          const remMs = Math.max(0, getRemainingMs(editSlot));
+          const totalMin = Math.round(remMs / 60000);
+          hours.value = Math.floor(totalMin / 60);
+          minutes.value = totalMin % 60;
+          price.value = editSlot.price || '';
+          currency.value = editSlot.currency || state.settings.defaultCurrency;
+          paid.checked = Boolean(editSlot.paid);
+          autoWrap.classList.add('hidden');
+        } else {
+          priceManuallyEdited = false;
+          title.textContent = 'Новый клиент на кач';
+          editId.value = '';
+          nick.value = '';
+          note.value = '';
+          hours.value = 1;
+          minutes.value = 0;
+          price.value = state.settings.hourlyRate > 0 ? roundPrice(state.settings.hourlyRate) : '';
+          currency.value = state.settings.defaultCurrency;
+          paid.checked = false;
+          autoWrap.classList.remove('hidden');
+          document.getElementById('form-autostart').checked = true;
+        }
+
+        modal.classList.remove('hidden');
+        setTimeout(() => nick.focus(), 50);
+      }
+
+      function closeAddModal() {
+        document.getElementById('modal-backdrop').classList.add('hidden');
+      }
+
+      function handleFormSubmit(e) {
+        e.preventDefault();
+        initAudio();
+
+        const editId = document.getElementById('form-edit-id').value;
+        const nick = document.getElementById('form-nick').value.trim() || `Клиент #${state.slots.length + 1}`;
+        const note = document.getElementById('form-note').value.trim();
+        const h = Math.max(0, parseInt(document.getElementById('form-hours').value, 10) || 0);
+        const m = Math.max(0, parseInt(document.getElementById('form-minutes').value, 10) || 0);
+        const durationMs = Math.max(60000, (h * 60 + m) * 60000);
+        const price = Math.max(0, parseFloat(document.getElementById('form-price').value) || 0);
+        const currency = document.getElementById('form-currency').value;
+        const paid = document.getElementById('form-paid').checked;
+        const autoStart = document.getElementById('form-autostart').checked;
+        const now = nowServer();
+
+        if (editId) {
+          const slot = state.slots.find((s) => s.id === editId);
+          if (slot) {
+            slot.nick = nick;
+            slot.note = note;
+            slot.price = price;
+            slot.currency = currency;
+            slot.paid = paid;
+            slot.totalDurationMs = Math.max(slot.totalDurationMs, durationMs);
+            slot.notifiedExpired = false;
+            slot.notifiedSoon = durationMs <= SOON_THRESHOLD_MS;
+            if (slot.status === 'running') {
+              slot.targetEndTime = now + durationMs;
+            } else {
+              slot.remainingMs = durationMs;
+            }
+          }
+        } else {
+          state.slots.unshift({
+            id: 's_' + now + '_' + Math.random().toString(36).slice(2, 6),
+            nick,
+            note,
+            price,
+            currency,
+            paid,
+            bonusMin: 0,
+            totalDurationMs: durationMs,
+            status: autoStart ? 'running' : 'paused',
+            targetEndTime: autoStart ? now + durationMs : null,
+            remainingMs: autoStart ? null : durationMs,
+            notifiedExpired: false,
+            notifiedSoon: durationMs <= SOON_THRESHOLD_MS,
+            createdAt: now
+          });
+        }
+
+        saveState();
+        closeAddModal();
+        switchTab('active');
+        renderAll();
+      }
+
+      function toggleRun(id) {
+        initAudio();
+        const slot = state.slots.find((s) => s.id === id);
+        if (!slot) return;
+        const now = nowServer();
+
+        if (slot.status === 'running') {
+          slot.remainingMs = slot.targetEndTime - now;
+          slot.targetEndTime = null;
+          slot.status = 'paused';
+        } else {
+          const rem = slot.remainingMs ?? slot.totalDurationMs;
+          slot.targetEndTime = now + rem;
+          slot.remainingMs = null;
+          slot.status = 'running';
+          if (rem > 0) slot.notifiedExpired = false;
+          if (rem > SOON_THRESHOLD_MS) slot.notifiedSoon = false;
+        }
+        saveState();
+        renderAll();
+      }
+
+      function addMinutes(id, mins) {
+        initAudio();
+        const slot = state.slots.find((s) => s.id === id);
+        if (!slot) return;
+        const addMs = mins * 60000;
+        const now = nowServer();
+
+        // +10м не меняет заработок с человека (бонусные/компенсационные минуты)
+        let addedPrice = 0;
+        if (mins !== 10) {
+          if (state.settings.hourlyRate > 0) {
+            addedPrice = roundPrice((mins / 60) * state.settings.hourlyRate);
+          } else if (slot.price > 0 && slot.totalDurationMs > 0) {
+            const paidDurationHours = Math.max(1 / 60, (slot.totalDurationMs - (slot.bonusMin || 0) * 60000) / 3600000);
+            const currentHourly = slot.price / paidDurationHours;
+            addedPrice = roundPrice((mins / 60) * currentHourly);
+          }
+        } else {
+          slot.bonusMin = (slot.bonusMin || 0) + 10;
+        }
+
+        slot.totalDurationMs += addMs;
+        if (addedPrice > 0) {
+          slot.price = roundPrice((slot.price || 0) + addedPrice);
+        }
+
+        if (slot.status === 'running') {
+          const base = Math.max(now, slot.targetEndTime || now);
+          slot.targetEndTime = base + addMs;
+          slot.notifiedExpired = false;
+          if (slot.targetEndTime - now > SOON_THRESHOLD_MS) slot.notifiedSoon = false;
+        } else {
+          slot.remainingMs = Math.max(0, slot.remainingMs ?? 0) + addMs;
+          slot.notifiedExpired = false;
+          if (slot.remainingMs > SOON_THRESHOLD_MS) slot.notifiedSoon = false;
+        }
+
+        saveState();
+        renderAll();
+        const priceNote = addedPrice > 0 ? ` (+${formatMoney(addedPrice, slot.currency)})` : '';
+        showToast(`${slot.nick}: +${mins} мин${priceNote}`);
+      }
+
+      function copyChatTemplate(id) {
+        const slot = state.slots.find((s) => s.id === id);
+        if (!slot) return;
+        const now = nowServer();
+        const rem = getRemainingMs(slot, now);
+        const lang = state.settings.chatLang;
+        const endStr = slot.status === 'running' && slot.targetEndTime ? formatEndTime(slot.targetEndTime) : '';
+
+        let msg = '';
+        if (rem <= 0) {
+          msg = lang === 'en'
+            ? `${slot.nick}, boost time is up. Want to extend?`
+            : `${slot.nick}, время кача вышло. Будешь продлевать?`;
+        } else if (rem <= SOON_THRESHOLD_MS) {
+          const minsLeft = Math.max(1, Math.ceil(rem / 60000));
+          msg = lang === 'en'
+            ? `${slot.nick}, ~${minsLeft}m left. Want to extend?`
+            : `${slot.nick}, осталось ~${minsLeft} мин. Будешь продлевать?`;
+        } else {
+          const durText = formatShortDuration(rem, lang);
+          if (lang === 'en') {
+            msg = endStr
+              ? `${slot.nick}, ${durText} left (until ${endStr}).`
+              : `${slot.nick}, ${durText} left (paused).`;
+          } else {
+            msg = endStr
+              ? `${slot.nick}, осталось ${durText} (до ${endStr}).`
+              : `${slot.nick}, осталось ${durText} (на паузе).`;
+          }
+        }
+
+        copyToClipboard(msg).then(() => {
+          showToast(`Скопировано: «${msg}»`);
+        });
+      }
+
+      function togglePaid(id) {
+        const slot = state.slots.find((s) => s.id === id);
+        if (!slot) return;
+        slot.paid = !slot.paid;
+        saveState();
+        renderAll();
+      }
+
+      function finishSlot(id) {
+        const idx = state.slots.findIndex((s) => s.id === id);
+        if (idx === -1) return;
+        const slot = state.slots[idx];
+        const now = nowServer();
+        state.slots.splice(idx, 1);
+        state.history.unshift({
+          id: 'h_' + now + '_' + Math.random().toString(36).slice(2, 6),
+          nick: slot.nick,
+          note: slot.note,
+          price: slot.price,
+          currency: slot.currency,
+          paid: slot.paid,
+          totalDurationMs: slot.totalDurationMs,
+          finishedAt: now
+        });
+        saveState();
+        renderAll();
+        showToast(`Завершено: ${slot.nick}`);
+      }
+
+      function deleteSlot(id) {
+        const slot = state.slots.find((s) => s.id === id);
+        if (!slot) return;
+        openConfirm(`Удалить слот «${slot.nick}» без сохранения в историю?`, () => {
+          state.slots = state.slots.filter((s) => s.id !== id);
+          saveState();
+          renderAll();
+        });
+      }
+
+      function togglePauseAll() {
+        if (state.slots.length === 0) return;
+        initAudio();
+        const now = nowServer();
+        const hasRunning = state.slots.some((s) => s.status === 'running');
+
+        state.slots.forEach((slot) => {
+          if (hasRunning && slot.status === 'running') {
+            slot.remainingMs = slot.targetEndTime - now;
+            slot.targetEndTime = null;
+            slot.status = 'paused';
+          } else if (!hasRunning && slot.status === 'paused') {
+            const rem = slot.remainingMs ?? slot.totalDurationMs;
+            slot.targetEndTime = now + rem;
+            slot.remainingMs = null;
+            slot.status = 'running';
+          }
+        });
+        saveState();
+        renderAll();
+      }
+
+      function exportBackup() {
+        const payload = JSON.stringify(state, null, 2);
+        const blob = new Blob([payload], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateStr = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `l2_kach_backup_${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Резервная копия скачана');
+      }
+
+      function handleImportFile(e) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (!Array.isArray(parsed.slots) || !Array.isArray(parsed.history)) {
+              showToast('Неверный формат файла');
+              return;
+            }
+            state = normalizeState(parsed);
+            saveState();
+            renderAll();
+            showToast('Данные успешно восстановлены');
+          } catch (err) {
+            showToast('Ошибка чтения JSON');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      }
+
+      function switchTab(tab) {
+        activeTab = tab;
+        const tabs = {
+          active: [document.getElementById('tab-active'), document.getElementById('view-active')],
+          history: [document.getElementById('tab-history'), document.getElementById('view-history')],
+          templates: [document.getElementById('tab-templates'), document.getElementById('view-templates')]
+        };
+        Object.entries(tabs).forEach(([key, [btn, view]]) => {
+          if (!btn || !view) return;
+          if (key === tab) {
+            btn.classList.add('bg-[#1c202b]', 'text-[#e6e8ee]');
+            btn.classList.remove('text-[#9299aa]');
+            view.classList.remove('hidden');
+          } else {
+            btn.classList.remove('bg-[#1c202b]', 'text-[#e6e8ee]');
+            btn.classList.add('text-[#9299aa]');
+            view.classList.add('hidden');
+          }
+        });
+      }
+
+      document.getElementById('btn-open-add').addEventListener('click', () => openAddModal());
+      document.getElementById('btn-empty-add').addEventListener('click', () => openAddModal());
+      document.getElementById('btn-close-modal').addEventListener('click', closeAddModal);
+      document.getElementById('btn-cancel-modal').addEventListener('click', closeAddModal);
+      document.getElementById('client-form').addEventListener('submit', handleFormSubmit);
+
+      document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'modal-backdrop') closeAddModal();
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mins = parseInt(btn.dataset.preset, 10);
+          document.getElementById('form-hours').value = Math.floor(mins / 60);
+          document.getElementById('form-minutes').value = mins % 60;
+          updateAutoPrice();
+        });
+      });
+
+      document.getElementById('form-hours').addEventListener('input', updateAutoPrice);
+      document.getElementById('form-minutes').addEventListener('input', updateAutoPrice);
+      document.getElementById('form-price').addEventListener('input', () => {
+        priceManuallyEdited = true;
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        initAudio();
+        state.settings.soundEnabled = !state.settings.soundEnabled;
+        saveLocalSound(state.settings.soundEnabled);
+        saveLocalCache();
+        renderHeaderStats();
+        if (state.settings.soundEnabled) playChime(false);
+      });
+
+      document.getElementById('btn-pause-all').addEventListener('click', togglePauseAll);
+
+      document.getElementById('session-start-time').addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (/^([01]?\d|2[0-3]):[0-5]\d$/.test(val)) {
+          state.settings.sessionStartTime = val;
+          saveState();
+          renderAll();
+          if (!document.getElementById('paste-backdrop').classList.contains('hidden')) {
+            renderPastePreview();
+          }
+        }
+      });
+
+      document.getElementById('hourly-rate').addEventListener('input', (e) => {
+        state.settings.hourlyRate = Math.max(0, parseFloat(e.target.value) || 0);
+        saveState(350);
+      });
+
+      document.getElementById('default-currency').addEventListener('change', (e) => {
+        state.settings.defaultCurrency = e.target.value;
+        saveState();
+        renderHeaderStats();
+      });
+
+      document.getElementById('btn-chat-lang').addEventListener('click', () => {
+        state.settings.chatLang = state.settings.chatLang === 'ru' ? 'en' : 'ru';
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('tab-active').addEventListener('click', () => switchTab('active'));
+      document.getElementById('tab-history').addEventListener('click', () => switchTab('history'));
+      document.getElementById('tab-templates').addEventListener('click', () => switchTab('templates'));
+
+      document.getElementById('btn-edit-wts-tab').addEventListener('click', () => {
+        switchTab('templates');
+        setTimeout(() => document.getElementById('tpl-wts-input').focus(), 50);
+      });
+
+      document.getElementById('btn-quick-wts').addEventListener('click', () => {
+        const text = state.settings.wtsText || '';
+        copyToClipboard(text).then(() => showToast('WTS текст скопирован'));
+      });
+
+      document.getElementById('tpl-wts-input').addEventListener('input', (e) => {
+        state.settings.wtsText = e.target.value;
+        saveState(400);
+      });
+      document.getElementById('tpl-info-input').addEventListener('input', (e) => {
+        state.settings.infoText = e.target.value;
+        saveState(400);
+      });
+
+      document.getElementById('btn-save-wts').addEventListener('click', () => {
+        state.settings.wtsText = document.getElementById('tpl-wts-input').value;
+        saveState();
+        showToast('Текст WTS сохранён');
+      });
+      document.getElementById('btn-save-info').addEventListener('click', () => {
+        state.settings.infoText = document.getElementById('tpl-info-input').value;
+        saveState();
+        showToast('Описание тарифа сохранено');
+      });
+
+      document.getElementById('btn-copy-wts').addEventListener('click', () => {
+        const text = document.getElementById('tpl-wts-input').value;
+        copyToClipboard(text).then(() => showToast('WTS текст скопирован'));
+      });
+      document.getElementById('btn-copy-info').addEventListener('click', () => {
+        const text = document.getElementById('tpl-info-input').value;
+        copyToClipboard(text).then(() => showToast('Описание тарифа скопировано'));
+      });
+
+      document.getElementById('hist-filter-today').addEventListener('click', () => {
+        historyFilter = 'today';
+        renderHistory();
+      });
+      document.getElementById('hist-filter-all').addEventListener('click', () => {
+        historyFilter = 'all';
+        renderHistory();
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', exportBackup);
+      document.getElementById('btn-import-json').addEventListener('click', () => {
+        document.getElementById('import-file-input').click();
+      });
+      document.getElementById('import-file-input').addEventListener('change', handleImportFile);
+
+      document.getElementById('slots-grid').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const { action, id, min } = btn.dataset;
+        if (action === 'toggle-run') toggleRun(id);
+        else if (action === 'add-min') addMinutes(id, parseInt(min, 10));
+        else if (action === 'toggle-paid') togglePaid(id);
+        else if (action === 'copy-chat') copyChatTemplate(id);
+        else if (action === 'finish') finishSlot(id);
+        else if (action === 'delete') deleteSlot(id);
+        else if (action === 'edit') {
+          const slot = state.slots.find((s) => s.id === id);
+          if (slot) openAddModal(slot);
+        }
+      });
+
+      document.getElementById('history-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-hist-action]');
+        if (!btn) return;
+        const { histAction, id } = btn.dataset;
+        const item = state.history.find((h) => h.id === id);
+        if (!item) return;
+
+        if (histAction === 'repeat') {
+          const now = nowServer();
+          state.slots.unshift({
+            id: 's_' + now + '_' + Math.random().toString(36).slice(2, 6),
+            nick: item.nick,
+            note: item.note,
+            price: item.price,
+            currency: item.currency,
+            paid: false,
+            bonusMin: 0,
+            totalDurationMs: item.totalDurationMs,
+            status: 'running',
+            targetEndTime: now + item.totalDurationMs,
+            remainingMs: null,
+            notifiedExpired: false,
+            notifiedSoon: item.totalDurationMs <= SOON_THRESHOLD_MS,
+            createdAt: now
+          });
+          saveState();
+          switchTab('active');
+          renderAll();
+          showToast(`Повторно добавлен: ${item.nick}`);
+        } else if (histAction === 'delete') {
+          state.history = state.history.filter((h) => h.id !== id);
+          saveState();
+          renderAll();
+        }
+      });
+
+      document.getElementById('btn-clear-history').addEventListener('click', () => {
+        if (state.history.length === 0) return;
+        openConfirm('Очистить всю историю завершённых заказов?', () => {
+          state.history = [];
+          saveState();
+          renderAll();
+        });
+      });
+
+      document.getElementById('confirm-no').addEventListener('click', closeConfirm);
+      document.getElementById('confirm-yes').addEventListener('click', () => {
+        if (confirmCallback) confirmCallback();
+        closeConfirm();
+      });
+      document.getElementById('confirm-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'confirm-backdrop') closeConfirm();
+      });
+
+      let parsedPasteItems = [];
+
+      function parsePasteText(text) {
+        const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const now = nowServer();
+        const items = [];
+
+        lines.forEach((line, idx) => {
+          const timeMatch = line.match(/(\b(?:[01]?\d|2[0-3])):([0-5]\d)\b/);
+          if (!timeMatch) return;
+
+          const hh = parseInt(timeMatch[1], 10);
+          const mm = parseInt(timeMatch[2], 10);
+          const afterTime = line.slice(timeMatch.index + timeMatch[0].length);
+          const bonusMatch = afterTime.match(/\+\s*(\d+)\s*(?:мин(?:ут[аы]?)?|м|m\b)?/i);
+          const bonusMin = bonusMatch ? parseInt(bonusMatch[1], 10) : 0;
+
+          let nick = line.slice(0, timeMatch.index).replace(/[\s\-—:]+$/, '').trim();
+          if (!nick) nick = `Клиент #${state.slots.length + items.length + 1}`;
+
+          const baseEnd = new Date(now);
+          baseEnd.setHours(hh, mm, 0, 0);
+          if (baseEnd.getTime() < now - 12 * 3600000) {
+            baseEnd.setDate(baseEnd.getDate() + 1);
+          }
+
+          const targetEndTime = baseEnd.getTime() + bonusMin * 60000;
+          const remMs = targetEndTime - now;
+          const baseRemHours = Math.max(0, (remMs - bonusMin * 60000) / 3600000);
+          const defaultHours = Math.max(1, Math.ceil(baseRemHours || 1));
+
+          items.push({
+            uid: idx,
+            nick,
+            hh,
+            mm,
+            bonusMin,
+            targetEndTime,
+            remMs,
+            boughtHours: defaultHours
+          });
+        });
+
+        return items;
+      }
+
+      function renderPastePreview() {
+        const list = document.getElementById('paste-preview-list');
+        const empty = document.getElementById('paste-preview-empty');
+        const submitBtn = document.getElementById('btn-submit-paste');
+
+        if (parsedPasteItems.length === 0) {
+          list.innerHTML = '';
+          empty.classList.remove('hidden');
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Добавить';
+          return;
+        }
+
+        empty.classList.add('hidden');
+        submitBtn.disabled = false;
+        submitBtn.textContent = `Добавить (${parsedPasteItems.length})`;
+
+        list.innerHTML = parsedPasteItems.map((item, idx) => {
+          const startLabel = state.settings.sessionStartTime || '11:30';
+          const elapsedMs = Math.max(0, nowServer() - getSessionStartEpoch(nowServer(), startLabel));
+          const remText = item.remMs > 0 ? `осталось ${formatShortDuration(item.remMs)}` : `просрочен ${formatShortDuration(Math.abs(item.remMs))}`;
+          const endText = `до ${formatEndTime(item.targetEndTime)}${item.bonusMin > 0 ? ` (+${item.bonusMin}м)` : ''}`;
+          const hourBtns = [1, 2, 3, 4, 5].map((h) => {
+            const active = item.boughtHours === h;
+            return `<button type="button" data-paste-idx="${idx}" data-paste-h="${h}" class="px-2 py-0.5 rounded text-xs font-mono-num transition-colors ${active ? 'bg-[#d4a359] text-[#12100c] font-semibold' : 'bg-[#1c202b] text-[#9299aa] hover:text-[#e6e8ee] border border-[#262b38]'}">${h}ч</button>`;
+          }).join('');
+
+          return `
+            <div class="p-3 rounded-xl bg-[#1c202b]/70 border border-[#262b38] space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-semibold text-sm text-[#e6e8ee] truncate">${escapeHtml(item.nick)}</span>
+                  <span class="text-xs font-mono-num text-[#d4a359]">${endText}</span>
+                </div>
+                <span class="text-xs font-mono-num ${item.remMs > 0 ? 'text-[#4ea87b]' : 'text-[#c96464]'}">${remText}</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[#9299aa]">На сколько часов:</span>
+                  ${hourBtns}
+                  <input type="number" min="1" max="48" value="${item.boughtHours}" data-paste-input="${idx}" class="input-dark w-12 px-1.5 py-0.5 text-xs font-mono-num text-center">
+                </div>
+                <span class="text-[#9299aa] font-mono-num">с ${startLabel} · стоит ${formatShortDuration(elapsedMs)}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function openPasteModal(initialText = '') {
+        const modal = document.getElementById('paste-backdrop');
+        const ta = document.getElementById('paste-textarea');
+        document.getElementById('paste-paid').checked = false;
+        document.getElementById('paste-autostart').checked = true;
+
+        if (initialText) {
+          ta.value = initialText;
+          parsedPasteItems = parsePasteText(initialText);
+          renderPastePreview();
+          modal.classList.remove('hidden');
+          setTimeout(() => ta.focus(), 50);
+        } else {
+          ta.value = '';
+          parsedPasteItems = [];
+          renderPastePreview();
+          modal.classList.remove('hidden');
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            navigator.clipboard.readText().then((clip) => {
+              if (clip && /\b(?:[01]?\d|2[0-3]):[0-5]\d\b/.test(clip)) {
+                ta.value = clip;
+                parsedPasteItems = parsePasteText(clip);
+                renderPastePreview();
+              }
+            }).catch(() => {});
+          }
+          setTimeout(() => ta.focus(), 50);
+        }
+      }
+
+      function closePasteModal() {
+        document.getElementById('paste-backdrop').classList.add('hidden');
+      }
+
+      function submitPasteItems() {
+        if (parsedPasteItems.length === 0) return;
+        initAudio();
+        const now = nowServer();
+        const paid = document.getElementById('paste-paid').checked;
+        const autoStart = document.getElementById('paste-autostart').checked;
+        const rate = state.settings.hourlyRate || 0;
+        const currency = state.settings.defaultCurrency;
+
+        parsedPasteItems.forEach((item, i) => {
+          const totalDurationMs = Math.max(60000, item.boughtHours * 3600000 + item.bonusMin * 60000);
+          const price = rate > 0 ? roundPrice(item.boughtHours * rate) : 0;
+          const rem = item.targetEndTime - now;
+
+          state.slots.unshift({
+            id: 's_' + now + '_' + i + '_' + Math.random().toString(36).slice(2, 5),
+            nick: item.nick,
+            note: `${item.boughtHours}ч${item.bonusMin > 0 ? ` +${item.bonusMin}м` : ''}`,
+            price,
+            currency,
+            paid,
+            bonusMin: item.bonusMin,
+            totalDurationMs,
+            status: autoStart ? 'running' : 'paused',
+            targetEndTime: autoStart ? item.targetEndTime : null,
+            remainingMs: autoStart ? null : rem,
+            notifiedExpired: rem <= 0,
+            notifiedSoon: rem <= SOON_THRESHOLD_MS,
+            createdAt: now
+          });
+        });
+
+        saveState();
+        closePasteModal();
+        switchTab('active');
+        renderAll();
+        showToast(`Добавлено клиентов: ${parsedPasteItems.length}`);
+      }
+
+      document.getElementById('btn-open-paste').addEventListener('click', () => openPasteModal());
+      document.getElementById('btn-close-paste').addEventListener('click', closePasteModal);
+      document.getElementById('btn-cancel-paste').addEventListener('click', closePasteModal);
+      document.getElementById('btn-submit-paste').addEventListener('click', submitPasteItems);
+      document.getElementById('paste-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'paste-backdrop') closePasteModal();
+      });
+
+      document.getElementById('paste-textarea').addEventListener('input', (e) => {
+        parsedPasteItems = parsePasteText(e.target.value);
+        renderPastePreview();
+      });
+
+      document.getElementById('paste-preview-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-paste-idx]');
+        if (!btn) return;
+        const idx = parseInt(btn.dataset.pasteIdx, 10);
+        const h = parseInt(btn.dataset.pasteH, 10);
+        if (parsedPasteItems[idx]) {
+          parsedPasteItems[idx].boughtHours = h;
+          renderPastePreview();
+        }
+      });
+
+      document.getElementById('paste-preview-list').addEventListener('input', (e) => {
+        const inp = e.target.closest('input[data-paste-input]');
+        if (!inp) return;
+        const idx = parseInt(inp.dataset.pasteInput, 10);
+        const h = Math.max(1, parseInt(inp.value, 10) || 1);
+        if (parsedPasteItems[idx]) {
+          parsedPasteItems[idx].boughtHours = h;
+          renderPastePreview();
+        }
+      });
+
+      document.addEventListener('paste', (e) => {
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        const modalOpen = !document.getElementById('modal-backdrop').classList.contains('hidden') ||
+                          !document.getElementById('paste-backdrop').classList.contains('hidden');
+        if (modalOpen) return;
+        const text = e.clipboardData?.getData('text');
+        if (text && /\b(?:[01]?\d|2[0-3]):[0-5]\d\b/.test(text)) {
+          e.preventDefault();
+          openPasteModal(text);
+        }
+      });
+
+      renderAll();
+      initFirebase();
+      checkNotifications();
+      tickInterval = setInterval(updateTimersOnly, 250);
+    })();
+  </script>
+</body>
+</html>
