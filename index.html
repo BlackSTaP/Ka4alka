@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>L2 Кач-Трекер — Учёт пати и таймеры</title>
+  <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23151821' stroke='%23d4a359' stroke-width='3'/%3E%3Cpath d='M16 9v7l4 2' stroke='%23d4a359' stroke-width='2.5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <!-- Firebase SDK (Realtime Database) -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -37,6 +38,10 @@
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: var(--bg-base);
+      background-image:
+        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(212, 163, 89, 0.085), transparent 70%),
+        radial-gradient(ellipse 55% 35% at 88% 0%, rgba(78, 168, 123, 0.05), transparent 65%);
+      background-attachment: fixed;
       color: var(--text-primary);
       margin: 0;
       min-height: 100vh;
@@ -49,10 +54,11 @@
     }
 
     .surface-card {
-      background-color: var(--bg-surface);
+      background-color: rgba(21, 24, 33, 0.92);
       border: 1px solid var(--border-subtle);
       border-radius: 14px;
-      transition: border-color 0.2s ease, transform 0.15s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 10px 26px -14px rgba(0, 0, 0, 0.65);
+      transition: border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
     }
 
     .surface-card:hover {
@@ -108,8 +114,14 @@
     }
 
     @keyframes soft-pulse {
-      0%, 100% { border-color: rgba(201, 100, 100, 0.55); }
-      50% { border-color: rgba(201, 100, 100, 0.2); }
+      0%, 100% {
+        border-color: rgba(201, 100, 100, 0.72);
+        box-shadow: 0 0 22px -4px rgba(201, 100, 100, 0.34), inset 0 0 18px -12px rgba(201, 100, 100, 0.25);
+      }
+      50% {
+        border-color: rgba(201, 100, 100, 0.28);
+        box-shadow: 0 0 10px -4px rgba(201, 100, 100, 0.12);
+      }
     }
 
     .card-expired {
@@ -117,7 +129,67 @@
     }
 
     .card-soon {
-      border-color: rgba(204, 142, 69, 0.45);
+      border-color: rgba(204, 142, 69, 0.55);
+      box-shadow: 0 0 18px -6px rgba(204, 142, 69, 0.24);
+    }
+
+    @keyframes remote-flash {
+      0% {
+        border-color: rgba(212, 163, 89, 0.95);
+        box-shadow: 0 0 0 2px rgba(212, 163, 89, 0.28), 0 0 24px -2px rgba(212, 163, 89, 0.32);
+      }
+      100% {
+        border-color: var(--border-subtle);
+        box-shadow: none;
+      }
+    }
+
+    .card-remote-flash {
+      animation: remote-flash 1.6s ease-out;
+    }
+
+    @keyframes card-enter {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .card-enter {
+      animation: card-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .card-leaving {
+      opacity: 0 !important;
+      transform: scale(0.96) !important;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease !important;
+    }
+
+    .modal-backdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-panel {
+      opacity: 0;
+      transform: scale(0.96) translateY(8px);
+      transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .modal-backdrop.is-open .modal-panel {
+      opacity: 1;
+      transform: scale(1) translateY(0);
     }
 
     ::-webkit-scrollbar {
@@ -140,72 +212,81 @@
   <div class="max-w-6xl mx-auto space-y-5">
 
     <!-- Header & Summary Bar -->
-    <header class="surface-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-      <div class="flex items-center gap-3.5">
-        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background: var(--accent-gold-dim); border: 1px solid rgba(212,163,89,0.28); color: var(--accent-gold);">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="13" r="8"></circle>
-            <path d="M12 9v4l2 2"></path>
-            <path d="M5 3 2 6"></path>
-            <path d="m22 6-3-3"></path>
-            <path d="M6.38 18.7 4 21"></path>
-            <path d="M17.64 18.67 20 21"></path>
-          </svg>
-        </div>
-        <div>
-          <div class="flex items-center gap-2.5 flex-wrap">
-            <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-[#e6e8ee]">L2 Кач-Трекер</h1>
-            <span id="sync-status" class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#1c202b] border border-[#262b38] text-[#9299aa]">Подключение...</span>
+    <header class="surface-card p-4 sm:p-5 space-y-3.5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="flex items-center gap-3.5">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background: var(--accent-gold-dim); border: 1px solid rgba(212,163,89,0.28); color: var(--accent-gold);">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="13" r="8"></circle>
+              <path d="M12 9v4l2 2"></path>
+              <path d="M5 3 2 6"></path>
+              <path d="m22 6-3-3"></path>
+              <path d="M6.38 18.7 4 21"></path>
+              <path d="M17.64 18.67 20 21"></path>
+            </svg>
           </div>
-          <p class="text-xs sm:text-sm text-[#9299aa]">Онлайн-синхронизация таймеров и пати для всех участников</p>
+          <div>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-[#e6e8ee]">L2 Кач-Трекер</h1>
+              <span id="sync-status" class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#1c202b] border border-[#262b38] text-[#9299aa]">Подключение...</span>
+            </div>
+            <p class="text-xs text-[#9299aa]">Онлайн-синхронизация таймеров и пати</p>
+          </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="px-3 py-1.5 rounded-xl bg-[#1c202b] border border-[#262b38] flex items-center gap-2">
+            <span class="text-xs text-[#9299aa]">Активных:</span>
+            <span id="stat-active" class="font-mono-num text-sm font-semibold text-[#e6e8ee]">0</span>
+          </div>
+
+          <div class="px-3 py-1.5 rounded-xl bg-[#1c202b] border border-[#262b38] flex items-center gap-2" title="Доход за сегодняшний день (активные оплаченные + завершённые сегодня)">
+            <span class="text-xs text-[#9299aa]">Сегодня:</span>
+            <span id="stat-earned-today" class="font-mono-num text-sm font-semibold text-[#4ea87b]">0</span>
+          </div>
+
+          <div class="px-3 py-1.5 rounded-xl bg-[#1c202b] border border-[#262b38] flex items-center gap-2" title="Общий доход за всё время">
+            <span class="text-xs text-[#9299aa]">Всего:</span>
+            <span id="stat-earned-total" class="font-mono-num text-sm font-semibold text-[#d4a359]">0</span>
+          </div>
         </div>
       </div>
 
-      <!-- Stats & Global Actions -->
-      <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-        <div class="px-3 py-2 rounded-xl bg-[#1c202b] border border-[#262b38] flex items-center gap-2.5">
-          <span class="text-xs text-[#9299aa]">Активных:</span>
-          <span id="stat-active" class="font-mono-num text-sm font-semibold text-[#e6e8ee]">0</span>
-        </div>
-
-        <div class="px-3 py-2 rounded-xl bg-[#1c202b] border border-[#262b38] flex items-center gap-2.5" title="Доход за сегодняшний день (активные оплаченные + завершённые сегодня)">
-          <span class="text-xs text-[#9299aa]">Сегодня:</span>
-          <span id="stat-earned-today" class="font-mono-num text-sm font-semibold text-[#4ea87b]">0</span>
-        </div>
-
-        <div class="px-3 py-2 rounded-xl bg-[#1c202b] border border-[#262b38] flex items-center gap-2.5" title="Общий доход за всё время">
-          <span class="text-xs text-[#9299aa]">Всего:</span>
-          <span id="stat-earned-total" class="font-mono-num text-sm font-semibold text-[#d4a359]">0</span>
-        </div>
-
-        <button id="btn-sound" type="button" class="btn-ghost px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Звук окончания таймера (локально для вашего браузера)">
-          <span id="sound-icon"></span>
-          <span id="sound-label">Звук вкл</span>
-        </button>
-
-        <button id="btn-pause-all" type="button" class="btn-ghost px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Поставить все активные таймеры на паузу или возобновить">
-          <span id="pause-all-label">Пауза всем</span>
-        </button>
-
-        <div class="inline-flex rounded-[9px] overflow-hidden border border-[#262b38] bg-[#1c202b]">
-          <button id="btn-quick-wts" type="button" class="px-3 py-2 text-xs sm:text-sm text-[#9299aa] hover:text-[#e6e8ee] hover:bg-[#232836] flex items-center gap-1.5 transition-colors" title="Скопировать текст продажи кача (WTS)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-            <span>Копир. WTS</span>
+      <!-- Compact Action Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#262b38]/80">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-sound" type="button" class="btn-ghost px-2.5 py-1.5 text-xs flex items-center gap-1.5" title="Звук окончания таймера (локально для вашего браузера)">
+            <span id="sound-icon"></span>
+            <span id="sound-label">Звук вкл</span>
           </button>
-          <button id="btn-edit-wts-tab" type="button" class="px-2 py-2 border-l border-[#262b38] text-[#9299aa] hover:text-[#d4a359] hover:bg-[#232836] transition-colors" title="Редактировать текст WTS и тариф">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+
+          <button id="btn-pause-all" type="button" class="btn-ghost px-2.5 py-1.5 text-xs flex items-center gap-1.5" title="Поставить все активные таймеры на паузу или возобновить">
+            <span id="pause-all-label">Пауза всем</span>
           </button>
+
+          <div class="inline-flex rounded-[9px] overflow-hidden border border-[#262b38] bg-[#1c202b]">
+            <button id="btn-quick-wts" type="button" class="px-2.5 py-1.5 text-xs text-[#9299aa] hover:text-[#e6e8ee] hover:bg-[#232836] flex items-center gap-1.5 transition-colors" title="Скопировать текст продажи кача (WTS)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <span>WTS</span>
+            </button>
+            <button id="btn-edit-wts-tab" type="button" class="px-2 py-1.5 border-l border-[#262b38] text-[#9299aa] hover:text-[#d4a359] hover:bg-[#232836] transition-colors" title="Редактировать текст WTS и тариф">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+            </button>
+          </div>
         </div>
 
-        <button id="btn-open-paste" type="button" class="btn-ghost px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Вставить из буфера (Ctrl+V): ник - 15:40 +10 минут">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
-          <span>Вставить</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-open-paste" type="button" class="btn-ghost px-3 py-1.5 text-xs sm:text-sm flex items-center gap-1.5" title="Вставить из буфера (Ctrl+V): ник - 15:40 +10 минут">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+            <span>Вставить</span>
+          </button>
 
-        <button id="btn-open-add" type="button" class="btn-gold px-3.5 py-2 text-xs sm:text-sm flex items-center gap-1.5">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-          <span>Добавить клиента</span>
-        </button>
+          <button id="btn-open-add" type="button" class="btn-gold px-3.5 py-1.5 text-xs sm:text-sm flex items-center gap-1.5">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>Добавить клиента</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -357,8 +438,8 @@
   </div>
 
   <!-- Add / Edit Client Modal -->
-  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="surface-card w-full max-w-md p-5 space-y-4 shadow-2xl" style="background-color: #151821;">
+  <div id="modal-backdrop" class="modal-backdrop hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-panel surface-card w-full max-w-md p-5 space-y-4 shadow-2xl" style="background-color: #151821;">
       <div class="flex items-center justify-between">
         <h2 id="modal-title" class="text-base font-semibold text-[#e6e8ee]">Новый клиент на кач</h2>
         <button id="btn-close-modal" type="button" class="text-[#9299aa] hover:text-[#e6e8ee] p-1">
@@ -442,8 +523,8 @@
   </div>
 
   <!-- Paste / Import Text Modal -->
-  <div id="paste-backdrop" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="surface-card w-full max-w-xl p-5 space-y-4 shadow-2xl max-h-[90vh] flex flex-col" style="background-color: #151821;">
+  <div id="paste-backdrop" class="modal-backdrop hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-panel surface-card w-full max-w-xl p-5 space-y-4 shadow-2xl max-h-[90vh] flex flex-col" style="background-color: #151821;">
       <div class="flex items-center justify-between shrink-0">
         <div>
           <h2 class="text-base font-semibold text-[#e6e8ee]">Вставить из буфера</h2>
@@ -483,8 +564,8 @@
   </div>
 
   <!-- In-page Confirm Modal -->
-  <div id="confirm-backdrop" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="surface-card w-full max-w-sm p-5 space-y-4 shadow-2xl" style="background-color: #151821;">
+  <div id="confirm-backdrop" class="modal-backdrop hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-panel surface-card w-full max-w-sm p-5 space-y-4 shadow-2xl" style="background-color: #151821;">
       <p id="confirm-text" class="text-sm text-[#e6e8ee]"></p>
       <div class="flex justify-end gap-2.5">
         <button id="confirm-no" type="button" class="btn-ghost px-3.5 py-1.5 text-xs sm:text-sm">Отмена</button>
@@ -513,6 +594,7 @@
       };
 
       const ROOM_ID = new URLSearchParams(window.location.search).get('room') || 'default';
+      const CLIENT_ID = 'c_' + Math.random().toString(36).slice(2, 9);
       const STORAGE_KEY = 'l2_kach_tracker_v1';
       const SOUND_KEY = 'l2_kach_sound_local_v1';
       const SOON_THRESHOLD_MS = 5 * 60 * 1000;
@@ -546,6 +628,8 @@
       let serverTimeOffset = 0;
       let syncDebounceTimer = null;
       let isFirebaseReady = false;
+      const recentlyUpdatedIds = new Map();
+      const knownSlotIds = new Set();
 
       function nowServer() {
         return Date.now() + serverTimeOffset;
@@ -644,6 +728,7 @@
             wtsText: state.settings.wtsText,
             infoText: state.settings.infoText
           },
+          lastUpdatedBy: CLIENT_ID,
           updatedAt: firebase.database.ServerValue.TIMESTAMP
         };
         stateRef.set(payload).catch(() => {
@@ -705,8 +790,41 @@
               }
               return;
             }
+            const wasLoaded = initialLoaded;
             initialLoaded = true;
-            state = normalizeState(val);
+            const prevSlotsMap = new Map(state.slots.map((s) => [s.id, s]));
+            const nextState = normalizeState(val);
+
+            if (wasLoaded && val.lastUpdatedBy && val.lastUpdatedBy !== CLIENT_ID) {
+              nextState.slots.forEach((slot) => {
+                const prev = prevSlotsMap.get(slot.id);
+                const changed = !prev ||
+                  prev.nick !== slot.nick ||
+                  prev.note !== slot.note ||
+                  prev.price !== slot.price ||
+                  prev.currency !== slot.currency ||
+                  prev.paid !== slot.paid ||
+                  prev.bonusMin !== slot.bonusMin ||
+                  prev.totalDurationMs !== slot.totalDurationMs ||
+                  prev.status !== slot.status ||
+                  prev.targetEndTime !== slot.targetEndTime ||
+                  prev.remainingMs !== slot.remainingMs;
+
+                if (changed) {
+                  if (recentlyUpdatedIds.has(slot.id)) {
+                    clearTimeout(recentlyUpdatedIds.get(slot.id));
+                  }
+                  const tid = setTimeout(() => {
+                    recentlyUpdatedIds.delete(slot.id);
+                    const card = document.querySelector(`[data-slot-id="${slot.id}"]`);
+                    if (card) card.classList.remove('card-remote-flash');
+                  }, 1650);
+                  recentlyUpdatedIds.set(slot.id, tid);
+                }
+              });
+            }
+
+            state = nextState;
             saveLocalCache();
             renderAll();
           }, (err) => {
@@ -816,6 +934,26 @@
         return entries.map(([cur, val]) => formatMoney(val, cur)).join(' · ');
       }
 
+      const AVATAR_PALETTES = [
+        { bg: 'rgba(212, 163, 89, 0.14)', border: 'rgba(212, 163, 89, 0.32)', text: '#d4a359' },
+        { bg: 'rgba(78, 168, 123, 0.14)', border: 'rgba(78, 168, 123, 0.32)', text: '#4ea87b' },
+        { bg: 'rgba(96, 165, 250, 0.14)', border: 'rgba(96, 165, 250, 0.32)', text: '#7cb7ff' },
+        { bg: 'rgba(167, 139, 250, 0.14)', border: 'rgba(167, 139, 250, 0.32)', text: '#b89eff' },
+        { bg: 'rgba(244, 114, 182, 0.13)', border: 'rgba(244, 114, 182, 0.30)', text: '#f08cc0' },
+        { bg: 'rgba(45, 212, 191, 0.13)', border: 'rgba(45, 212, 191, 0.30)', text: '#4fd1c5' }
+      ];
+
+      function getAvatarMeta(nick) {
+        const clean = String(nick || '?').trim();
+        let hash = 0;
+        for (let i = 0; i < clean.length; i++) {
+          hash = ((hash << 5) - hash + clean.charCodeAt(i)) | 0;
+        }
+        const pal = AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length];
+        const letter = (clean.charAt(0) || '?').toUpperCase();
+        return { ...pal, letter };
+      }
+
       function escapeHtml(str) {
         return String(str || '')
           .replace(/&/g, '&amp;')
@@ -890,20 +1028,73 @@
         if (changed) saveState();
       }
 
+      let lastFaviconKey = '';
+      function setTabFavicon(mode, blinkOn) {
+        const key = `${mode}_${blinkOn ? 1 : 0}`;
+        if (key === lastFaviconKey) return;
+        lastFaviconKey = key;
+        const link = document.getElementById('dynamic-favicon');
+        if (!link) return;
+
+        let svg = '';
+        if (mode === 'paused') {
+          const bg = blinkOn ? '%23cc8e45' : '%23151821';
+          const fg = blinkOn ? '%2312100c' : '%23cc8e45';
+          const border = '%23cc8e45';
+          svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='${bg}' stroke='${border}' stroke-width='3'/><rect x='11' y='10' width='3.5' height='12' rx='1' fill='${fg}'/><rect x='17.5' y='10' width='3.5' height='12' rx='1' fill='${fg}'/></svg>`;
+        } else if (mode === 'expired') {
+          const bg = blinkOn ? '%23c96464' : '%23151821';
+          const fg = blinkOn ? '%23ffffff' : '%23c96464';
+          svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='${bg}' stroke='%23c96464' stroke-width='3'/><circle cx='16' cy='16' r='5' fill='${fg}'/></svg>`;
+        } else {
+          svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23151821' stroke='%23d4a359' stroke-width='3'/><path d='M16 9v7l4 2' stroke='%23d4a359' stroke-width='2.5' stroke-linecap='round' fill='none'/></svg>`;
+        }
+        link.href = 'data:image/svg+xml,' + svg;
+      }
+
       function updateDocumentTitle(now = nowServer()) {
         const runningSlots = state.slots
           .filter((s) => s.status === 'running')
           .sort((a, b) => getRemainingMs(a, now) - getRemainingMs(b, now));
+        const pausedSlots = state.slots.filter((s) => s.status !== 'running');
+        const blinkOn = Math.floor(Date.now() / 750) % 2 === 0;
 
-        if (runningSlots.length === 0) {
+        if (runningSlots.length === 0 && pausedSlots.length === 0) {
           document.title = DEFAULT_TITLE;
+          setTabFavicon('idle', false);
+          return;
+        }
+
+        if (runningSlots.length === 0 && pausedSlots.length > 0) {
+          document.title = blinkOn
+            ? `⏸ ПАУЗА (${pausedSlots.length}) · L2 Кач`
+            : `⚠️ НА ПАУЗЕ (${pausedSlots.length}) · Забыли старт?`;
+          setTabFavicon('paused', blinkOn);
           return;
         }
 
         const next = runningSlots[0];
         const rem = getRemainingMs(next, now);
-        const prefix = rem <= 0 ? '⏰ ' : '';
-        document.title = `${prefix}${formatShortTitleTime(rem)} · ${next.nick} — L2 Кач`;
+        const timeText = `${formatShortTitleTime(rem)} · ${next.nick}`;
+
+        if (rem <= 0) {
+          document.title = blinkOn
+            ? `🔴 ВРЕМЯ ВЫШЛО · ${next.nick}`
+            : `⏰ ${timeText} — L2 Кач`;
+          setTabFavicon('expired', blinkOn);
+          return;
+        }
+
+        if (pausedSlots.length > 0) {
+          document.title = blinkOn
+            ? `⏸ ПАУЗА (${pausedSlots.length}) | ${timeText}`
+            : `⚠️ ${timeText} — L2 Кач`;
+          setTabFavicon('paused', blinkOn);
+          return;
+        }
+
+        document.title = `${timeText} — L2 Кач`;
+        setTabFavicon('running', false);
       }
 
       let toastTimer = null;
@@ -915,15 +1106,31 @@
         toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
       }
 
+      function openModalEl(el) {
+        if (!el) return;
+        el.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => el.classList.add('is-open'));
+        });
+      }
+
+      function closeModalEl(el) {
+        if (!el) return;
+        el.classList.remove('is-open');
+        setTimeout(() => {
+          if (!el.classList.contains('is-open')) el.classList.add('hidden');
+        }, 210);
+      }
+
       function openConfirm(text, onYes) {
         document.getElementById('confirm-text').textContent = text;
         confirmCallback = onYes;
-        document.getElementById('confirm-backdrop').classList.remove('hidden');
+        openModalEl(document.getElementById('confirm-backdrop'));
       }
 
       function closeConfirm() {
         confirmCallback = null;
-        document.getElementById('confirm-backdrop').classList.add('hidden');
+        closeModalEl(document.getElementById('confirm-backdrop'));
       }
 
       function renderHeaderStats() {
@@ -1037,15 +1244,26 @@
                  <span>Старт</span>
                </button>`;
 
+          const isNewCard = !knownSlotIds.has(slot.id);
+          knownSlotIds.add(slot.id);
+          const flashClass = recentlyUpdatedIds.has(slot.id) ? 'card-remote-flash' : '';
+          const enterClass = isNewCard ? 'card-enter' : '';
+          const av = getAvatarMeta(slot.nick);
+
           return `
-            <article class="surface-card p-4 flex flex-col justify-between gap-3.5 ${cardExtraClass}" data-slot-id="${slot.id}">
+            <article class="surface-card p-4 flex flex-col justify-between gap-3.5 ${cardExtraClass} ${flashClass} ${enterClass}" data-slot-id="${slot.id}">
               <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <h3 class="text-base font-semibold text-[#e6e8ee] truncate">${escapeHtml(slot.nick)}</h3>
-                    ${statusBadge}
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-semibold text-sm select-none" style="background: ${av.bg}; border: 1px solid ${av.border}; color: ${av.text};">
+                    ${escapeHtml(av.letter)}
                   </div>
-                  ${slot.note ? `<p class="text-xs text-[#9299aa] mt-0.5 truncate">${escapeHtml(slot.note)}</p>` : '<p class="text-xs text-[#5f6678] mt-0.5">Без заметки</p>'}
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-base font-semibold text-[#e6e8ee] truncate">${escapeHtml(slot.nick)}</h3>
+                      ${statusBadge}
+                    </div>
+                    ${slot.note ? `<p class="text-xs text-[#9299aa] mt-0.5 truncate">${escapeHtml(slot.note)}</p>` : '<p class="text-xs text-[#5f6678] mt-0.5">Без заметки</p>'}
+                  </div>
                 </div>
                 <div class="flex items-center gap-0.5 shrink-0">
                   <button type="button" data-action="copy-chat" data-id="${slot.id}" class="p-1.5 rounded-lg text-[#5f6678] hover:text-[#d4a359] hover:bg-[#1c202b] transition-colors" title="Скопировать сообщение для чата (${state.settings.chatLang.toUpperCase()})">
@@ -1187,15 +1405,21 @@
             minute: '2-digit'
           });
 
+          const av = getAvatarMeta(item.nick);
           return `
             <div class="surface-card p-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div class="min-w-0 space-y-0.5">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-sm text-[#e6e8ee]">${escapeHtml(item.nick)}</span>
-                  ${item.note ? `<span class="text-xs text-[#9299aa]">· ${escapeHtml(item.note)}</span>` : ''}
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 font-semibold text-xs select-none" style="background: ${av.bg}; border: 1px solid ${av.border}; color: ${av.text};">
+                  ${escapeHtml(av.letter)}
                 </div>
-                <div class="text-xs text-[#5f6678] font-mono-num">
-                  ${dateStr} · Заказ: ${formatShortDuration(item.totalDurationMs)}
+                <div class="min-w-0 space-y-0.5">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-sm text-[#e6e8ee]">${escapeHtml(item.nick)}</span>
+                    ${item.note ? `<span class="text-xs text-[#9299aa]">· ${escapeHtml(item.note)}</span>` : ''}
+                  </div>
+                  <div class="text-xs text-[#5f6678] font-mono-num">
+                    ${dateStr} · Заказ: ${formatShortDuration(item.totalDurationMs)}
+                  </div>
                 </div>
               </div>
 
@@ -1284,12 +1508,12 @@
           document.getElementById('form-autostart').checked = true;
         }
 
-        modal.classList.remove('hidden');
-        setTimeout(() => nick.focus(), 50);
+        openModalEl(modal);
+        setTimeout(() => nick.focus(), 80);
       }
 
       function closeAddModal() {
-        document.getElementById('modal-backdrop').classList.add('hidden');
+        closeModalEl(document.getElementById('modal-backdrop'));
       }
 
       function handleFormSubmit(e) {
@@ -1459,34 +1683,52 @@
         renderAll();
       }
 
+      function animateCardOut(id, done) {
+        const card = document.querySelector(`[data-slot-id="${id}"]`);
+        if (card) {
+          card.classList.add('card-leaving');
+          setTimeout(done, 175);
+        } else {
+          done();
+        }
+      }
+
       function finishSlot(id) {
         const idx = state.slots.findIndex((s) => s.id === id);
         if (idx === -1) return;
         const slot = state.slots[idx];
-        const now = nowServer();
-        state.slots.splice(idx, 1);
-        state.history.unshift({
-          id: 'h_' + now + '_' + Math.random().toString(36).slice(2, 6),
-          nick: slot.nick,
-          note: slot.note,
-          price: slot.price,
-          currency: slot.currency,
-          paid: slot.paid,
-          totalDurationMs: slot.totalDurationMs,
-          finishedAt: now
+        animateCardOut(id, () => {
+          const curIdx = state.slots.findIndex((s) => s.id === id);
+          if (curIdx === -1) return;
+          const now = nowServer();
+          state.slots.splice(curIdx, 1);
+          knownSlotIds.delete(id);
+          state.history.unshift({
+            id: 'h_' + now + '_' + Math.random().toString(36).slice(2, 6),
+            nick: slot.nick,
+            note: slot.note,
+            price: slot.price,
+            currency: slot.currency,
+            paid: slot.paid,
+            totalDurationMs: slot.totalDurationMs,
+            finishedAt: now
+          });
+          saveState();
+          renderAll();
+          showToast(`Завершено: ${slot.nick}`);
         });
-        saveState();
-        renderAll();
-        showToast(`Завершено: ${slot.nick}`);
       }
 
       function deleteSlot(id) {
         const slot = state.slots.find((s) => s.id === id);
         if (!slot) return;
         openConfirm(`Удалить слот «${slot.nick}» без сохранения в историю?`, () => {
-          state.slots = state.slots.filter((s) => s.id !== id);
-          saveState();
-          renderAll();
+          animateCardOut(id, () => {
+            state.slots = state.slots.filter((s) => s.id !== id);
+            knownSlotIds.delete(id);
+            saveState();
+            renderAll();
+          });
         });
       }
 
@@ -1869,13 +2111,13 @@
           ta.value = initialText;
           parsedPasteItems = parsePasteText(initialText);
           renderPastePreview();
-          modal.classList.remove('hidden');
-          setTimeout(() => ta.focus(), 50);
+          openModalEl(modal);
+          setTimeout(() => ta.focus(), 80);
         } else {
           ta.value = '';
           parsedPasteItems = [];
           renderPastePreview();
-          modal.classList.remove('hidden');
+          openModalEl(modal);
           if (navigator.clipboard && navigator.clipboard.readText) {
             navigator.clipboard.readText().then((clip) => {
               if (clip && /\b(?:[01]?\d|2[0-3]):[0-5]\d\b/.test(clip)) {
@@ -1890,7 +2132,7 @@
       }
 
       function closePasteModal() {
-        document.getElementById('paste-backdrop').classList.add('hidden');
+        closeModalEl(document.getElementById('paste-backdrop'));
       }
 
       function submitPasteItems() {
@@ -1964,6 +2206,17 @@
         if (parsedPasteItems[idx]) {
           parsedPasteItems[idx].boughtHours = h;
           renderPastePreview();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (!document.getElementById('confirm-backdrop').classList.contains('hidden')) {
+          closeConfirm();
+        } else if (!document.getElementById('paste-backdrop').classList.contains('hidden')) {
+          closePasteModal();
+        } else if (!document.getElementById('modal-backdrop').classList.contains('hidden')) {
+          closeAddModal();
         }
       });
 
